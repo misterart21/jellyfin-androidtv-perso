@@ -6,6 +6,7 @@ import android.view.View
 import android.widget.Toast
 import android.app.AlertDialog
 import androidx.leanback.app.RowsSupportFragment
+import androidx.leanback.widget.ArrayObjectAdapter
 import androidx.leanback.widget.ListRow
 import androidx.leanback.widget.OnItemViewClickedListener
 import androidx.leanback.widget.OnItemViewSelectedListener
@@ -36,6 +37,7 @@ import org.jellyfin.androidtv.data.model.DataRefreshService
 import org.jellyfin.androidtv.data.repository.CustomMessageRepository
 import org.jellyfin.androidtv.data.repository.NotificationsRepository
 import org.jellyfin.androidtv.data.repository.SeerrRepository
+import org.jellyfin.androidtv.data.repository.SeerrStatus
 import org.jellyfin.androidtv.data.repository.TrendingEntry
 import org.jellyfin.androidtv.data.repository.TrendingRepository
 import org.jellyfin.androidtv.data.repository.UserViewsRepository
@@ -160,7 +162,9 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 
 		onItemViewClickedListener = CompositeClickedListener().apply {
 			registerListener(ItemViewClickedListener())
-			registerListener { _, item, _, _ -> if (item is TrendingEntry) confirmSeerrRequest(item) }
+			registerListener { _, item, _, row ->
+				if (item is TrendingEntry) confirmSeerrRequest(item, (row as? ListRow)?.adapter as? ArrayObjectAdapter)
+			}
 			registerListener(notificationsRow::onItemClicked)
 		}
 
@@ -254,10 +258,17 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 		mediaManager.removeAudioEventListener(this)
 	}
 
-	private fun confirmSeerrRequest(entry: TrendingEntry) {
+	private fun confirmSeerrRequest(entry: TrendingEntry, rowAdapter: ArrayObjectAdapter?) {
 		val context = requireContext()
 		if (!SeerrRepository.isEnabled) {
 			Toast.makeText(context, R.string.msg_seerr_not_configured, Toast.LENGTH_LONG).show()
+			return
+		}
+
+		// Already requested: show its status instead of requesting again
+		entry.seerrStatus?.let { status ->
+			val message = getString(R.string.msg_seerr_already_requested, getString(status.labelRes))
+			Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 			return
 		}
 
@@ -267,6 +278,10 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			.setPositiveButton(R.string.btn_seerr_request) { _, _ ->
 				lifecycleScope.launch {
 					val error = SeerrRepository.request(entry)
+					if (error == null) rowAdapter?.let { adapter ->
+						val index = adapter.indexOf(entry)
+						if (index >= 0) adapter.replace(index, entry.copy(seerrStatus = SeerrStatus.PENDING))
+					}
 					val message = if (error == null) getString(R.string.msg_seerr_request_sent, entry.title)
 					else getString(R.string.msg_seerr_request_failed, error)
 					Toast.makeText(context, message, Toast.LENGTH_LONG).show()

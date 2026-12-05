@@ -27,6 +27,8 @@ data class TrendingEntry(
 	val title: String,
 	val year: String?,
 	val posterPath: String?,
+	/** Status of this entry on Seerr, null when never requested */
+	val seerrStatus: SeerrStatus? = null,
 ) {
 	val key get() = "$mediaType:$tmdbId"
 	val posterUrl get() = posterPath?.let { "https://image.tmdb.org/t/p/w342$it" }
@@ -76,9 +78,13 @@ object TrendingRepository {
 				"$type:$tmdbId" to item
 			}.toMap()
 
+			// Add the Seerr request status of the missing entries
+			val missing = trending.filter { it.key !in itemsByKey }.take(MAX_ITEMS)
+			val seerrStatuses = SeerrRepository.getStatuses()
+
 			TrendingResult(
 				inLibrary = trending.mapNotNull { itemsByKey[it.key] }.distinctBy { it.id }.take(MAX_ITEMS),
-				missing = trending.filter { it.key !in itemsByKey }.take(MAX_ITEMS),
+				missing = missing.map { it.copy(seerrStatus = seerrStatuses[it.key]) },
 			)
 		}.onFailure { Timber.w(it, "Unable to load trending items") }.getOrDefault(empty)
 	}

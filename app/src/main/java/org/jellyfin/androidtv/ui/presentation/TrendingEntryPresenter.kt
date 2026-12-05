@@ -2,6 +2,13 @@ package org.jellyfin.androidtv.ui.presentation
 
 import android.widget.ImageView
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -85,6 +92,26 @@ class TrendingEntryPresenter : Presenter() {
 										contentDescription = null,
 										modifier = Modifier.fillMaxSize(0.4f).align(Alignment.Center),
 									)
+								}
+							},
+							overlay = {
+								// Seerr request status badge
+								val status = current.seerrStatus
+								if (status != null) {
+									Box(
+										modifier = Modifier
+											.align(Alignment.TopEnd)
+											.padding(4.dp)
+											.background(Color(status.color), RoundedCornerShape(50))
+											.padding(horizontal = 6.dp, vertical = 2.dp),
+									) {
+										Text(
+											text = stringResource(status.labelRes),
+											color = Color.White,
+											fontSize = 11.sp,
+											maxLines = 1,
+										)
+									}
 								}
 							},
 							modifier = Modifier.size(DpSize(150.dp * aspectRatio, 150.dp)),

@@ -707,4 +707,10 @@
     <string name="btn_seerr_request">Request</string>
     <string name="msg_seerr_request_sent">Request sent for %1$s</string>
     <string name="msg_seerr_request_failed">Request failed: %1$s</string>
+    <string name="lbl_seerr_available">Available</string>
+    <string name="lbl_seerr_partial">Partial</string>
+    <string name="lbl_seerr_processing">Requested</string>
+    <string name="lbl_seerr_pending">Pending</string>
+    <string name="lbl_seerr_declined">Declined</string>
+    <string name="msg_seerr_already_requested">Already requested on Seerr: %1$s</string>
 </resources>
