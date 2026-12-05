@@ -1,3 +1,8 @@
+plugins {
+	// Automatically download the JDK required by the build
+	id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+}
+
 dependencyResolutionManagement {
 	versionCatalogs {
 		create("libs") {
