@@ -17,6 +17,13 @@ android {
 		applicationId = namespace
 		versionName = project.getVersionName()
 		versionCode = getVersionCode(versionName!!)
+
+		// TMDB API key for the "Trending" home row, read from local.properties (tmdb.apiKey=...)
+		val localProperties = java.util.Properties().apply {
+			rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+		}
+		val tmdbApiKey = localProperties.getProperty("tmdb.apiKey") ?: getProperty("tmdb.apiKey") ?: ""
+		buildConfigField("String", "TMDB_API_KEY", "\"$tmdbApiKey\"")
 	}
 
 	buildFeatures {

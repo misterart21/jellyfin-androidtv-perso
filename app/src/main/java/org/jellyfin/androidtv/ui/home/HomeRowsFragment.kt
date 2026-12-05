@@ -32,6 +32,7 @@ import org.jellyfin.androidtv.constant.QueryType
 import org.jellyfin.androidtv.data.model.DataRefreshService
 import org.jellyfin.androidtv.data.repository.CustomMessageRepository
 import org.jellyfin.androidtv.data.repository.NotificationsRepository
+import org.jellyfin.androidtv.data.repository.TrendingRepository
 import org.jellyfin.androidtv.data.repository.UserViewsRepository
 import org.jellyfin.androidtv.data.service.BackgroundService
 import org.jellyfin.androidtv.preference.UserPreferences
@@ -123,6 +124,10 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 
 				HomeSectionType.NONE -> Unit
 			}
+
+			// Trending right now (TMDB) and available in the library, shown first
+			val trendingItems = TrendingRepository.getTrendingInLibrary(api)
+			if (trendingItems.isNotEmpty()) rows.add(0, HomeFragmentTrendingRow(trendingItems))
 
 			// Add sections to layout
 			withContext(Dispatchers.Main) {
