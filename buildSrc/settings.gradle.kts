@@ -1,6 +1,6 @@
 plugins {
-	// Automatically download the JDK required by the build
-	id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
+	// Automatically download the JDK required by the build (version set in the root settings)
+	id("org.gradle.toolchains.foojay-resolver-convention")
 }
 
 dependencyResolutionManagement {
