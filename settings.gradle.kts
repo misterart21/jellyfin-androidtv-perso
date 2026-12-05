@@ -1,16 +1,3 @@
-pluginManagement {
-	repositories {
-		gradlePluginPortal()
-		mavenCentral()
-		google()
-	}
-}
-
-plugins {
-	// Automatically download the JDK required by the build
-	id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
-}
-
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 rootProject.name = "jellyfin-androidtv"
@@ -25,6 +12,14 @@ include(":playback:jellyfin")
 include(":playback:media3:exoplayer")
 include(":playback:media3:session")
 include(":preference")
+
+pluginManagement {
+	repositories {
+		gradlePluginPortal()
+		mavenCentral()
+		google()
+	}
+}
 
 dependencyResolutionManagement {
 	repositories {
