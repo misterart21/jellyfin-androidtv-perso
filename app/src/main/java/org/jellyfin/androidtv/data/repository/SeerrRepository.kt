@@ -3,6 +3,7 @@ package org.jellyfin.androidtv.data.repository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -14,6 +15,7 @@ import org.jellyfin.androidtv.R
 import timber.log.Timber
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 /**
  * Status of a media on Seerr, from the most to the least advanced.
@@ -63,6 +65,45 @@ object SeerrRepository {
 			} while (page < pages && page < MAX_PAGES)
 			statuses
 		}.onFailure { Timber.w(it, "Unable to load Seerr requests") }.getOrDefault(emptyMap())
+	}
+
+	/**
+	 * Search Seerr (TMDB) for movies and series that are not available yet.
+	 */
+	suspend fun search(query: String): List<TrendingEntry> = withContext(Dispatchers.IO) {
+		if (!isEnabled || query.isBlank()) return@withContext emptyList()
+
+		runCatching {
+			// Seerr expects spaces encoded as %20, not +
+			val encoded = URLEncoder.encode(query, "UTF-8").replace("+", "%20")
+			val body = get("/api/v1/search?query=$encoded&page=1&language=fr")
+			Json.parseToJsonElement(body).jsonObject["results"]?.jsonArray.orEmpty().mapNotNull { result ->
+				val obj = result.jsonObject
+				fun string(name: String) = obj[name]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+
+				val type = string("mediaType")
+				val id = obj["id"]?.jsonPrimitive?.intOrNull
+				if (id == null || (type != "movie" && type != "tv")) return@mapNotNull null
+
+				val mediaInfo = obj["mediaInfo"] as? JsonObject
+				val status = when (mediaInfo?.get("status")?.jsonPrimitive?.intOrNull) {
+					5 -> return@mapNotNull null // Already available, Jellyfin shows it
+					4 -> SeerrStatus.PARTIAL
+					3 -> SeerrStatus.PROCESSING
+					2 -> SeerrStatus.PENDING
+					else -> null
+				}
+
+				TrendingEntry(
+					tmdbId = id,
+					mediaType = type,
+					title = string("title") ?: string("name") ?: return@mapNotNull null,
+					year = (string("releaseDate") ?: string("firstAirDate"))?.take(4),
+					posterPath = string("posterPath"),
+					seerrStatus = status,
+				)
+			}
+		}.onFailure { Timber.w(it, "Unable to search Seerr") }.getOrDefault(emptyList())
 	}
 
 	// Seerr media status: 2 pending, 3 processing, 4 partially available, 5 available

@@ -10,6 +10,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.jellyfin.androidtv.R
+import org.jellyfin.androidtv.data.repository.SeerrRepository
+import org.jellyfin.androidtv.data.repository.TrendingEntry
 import org.jellyfin.sdk.model.api.BaseItemKind
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -45,6 +47,10 @@ class SearchViewModel(
 	private val _searchResultsFlow = MutableStateFlow<Collection<SearchResultGroup>>(emptyList())
 	val searchResultsFlow = _searchResultsFlow.asStateFlow()
 
+	// Results from Seerr that are not in the library yet
+	private val _seerrResultsFlow = MutableStateFlow<List<TrendingEntry>>(emptyList())
+	val seerrResultsFlow = _seerrResultsFlow.asStateFlow()
+
 	fun searchImmediately(query: String) = searchDebounced(query, 0.milliseconds)
 
 	fun searchDebounced(query: String, debounce: Duration = debounceDuration): Boolean {
@@ -54,6 +60,8 @@ class SearchViewModel(
 
 		searchJob?.cancel()
 
+		_seerrResultsFlow.value = emptyList()
+
 		if (trimmed.isBlank()) {
 			_searchResultsFlow.value = emptyList()
 			return true
@@ -61,6 +69,8 @@ class SearchViewModel(
 
 		searchJob = viewModelScope.launch {
 			delay(debounce)
+
+			val seerrResults = async { SeerrRepository.search(trimmed) }
 
 			_searchResultsFlow.value = groups.map { (stringRes, itemKinds) ->
 				async {
@@ -70,6 +80,8 @@ class SearchViewModel(
 					SearchResultGroup(stringRes, items)
 				}
 			}.awaitAll()
+
+			_seerrResultsFlow.value = seerrResults.await()
 		}
 
 		return true

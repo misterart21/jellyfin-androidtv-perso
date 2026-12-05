@@ -59,6 +59,7 @@ import org.jellyfin.androidtv.ui.playback.MediaManager
 import org.jellyfin.androidtv.ui.presentation.CardPresenter
 import org.jellyfin.androidtv.ui.presentation.MutableObjectAdapter
 import org.jellyfin.androidtv.ui.presentation.PositionableListRowPresenter
+import org.jellyfin.androidtv.ui.seerr.SeerrRequestDialog
 import org.jellyfin.androidtv.util.KeyProcessor
 import org.jellyfin.playback.core.PlaybackManager
 import org.jellyfin.sdk.api.client.ApiClient
@@ -167,7 +168,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 		onItemViewClickedListener = CompositeClickedListener().apply {
 			registerListener(ItemViewClickedListener())
 			registerListener { _, item, _, row ->
-				if (item is TrendingEntry) confirmSeerrRequest(item, (row as? ListRow)?.adapter as? ArrayObjectAdapter)
+				if (item is TrendingEntry) SeerrRequestDialog.show(requireContext(), item, (row as? ListRow)?.adapter as? ArrayObjectAdapter)
 			}
 			registerListener(notificationsRow::onItemClicked)
 		}
@@ -260,39 +261,6 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 		super.onDestroy()
 
 		mediaManager.removeAudioEventListener(this)
-	}
-
-	private fun confirmSeerrRequest(entry: TrendingEntry, rowAdapter: ArrayObjectAdapter?) {
-		val context = requireContext()
-		if (!SeerrRepository.isEnabled) {
-			Toast.makeText(context, R.string.msg_seerr_not_configured, Toast.LENGTH_LONG).show()
-			return
-		}
-
-		// Already requested: show its status instead of requesting again
-		entry.seerrStatus?.let { status ->
-			val message = getString(R.string.msg_seerr_already_requested, getString(status.labelRes))
-			Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-			return
-		}
-
-		AlertDialog.Builder(context)
-			.setTitle(entry.title)
-			.setMessage(R.string.msg_seerr_request_confirm)
-			.setPositiveButton(R.string.btn_seerr_request) { _, _ ->
-				lifecycleScope.launch {
-					val error = SeerrRepository.request(entry)
-					if (error == null) rowAdapter?.let { adapter ->
-						val index = adapter.indexOf(entry)
-						if (index >= 0) adapter.replace(index, entry.copy(seerrStatus = SeerrStatus.PENDING))
-					}
-					val message = if (error == null) getString(R.string.msg_seerr_request_sent, entry.title)
-					else getString(R.string.msg_seerr_request_failed, error)
-					Toast.makeText(context, message, Toast.LENGTH_LONG).show()
-				}
-			}
-			.setNegativeButton(R.string.lbl_cancel, null)
-			.show()
 	}
 
 	private inner class ItemViewClickedListener : OnItemViewClickedListener {
