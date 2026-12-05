@@ -713,4 +713,13 @@
     <string name="lbl_seerr_pending">Pending</string>
     <string name="lbl_seerr_declined">Declined</string>
     <string name="msg_seerr_already_requested">Already requested on Seerr: %1$s</string>
+    <string name="lbl_random_any">Surprise me</string>
+    <string name="lbl_random_unwatched">Not watched yet</string>
+    <string name="lbl_random_short">Under 2 hours</string>
+    <string name="lbl_random_by_genre">By genre</string>
+    <string name="lbl_random_choose">Pick one</string>
+    <string name="lbl_random_roll_again">Roll again</string>
+    <string name="lbl_tonight_short">Tonight, a short movie</string>
+    <string name="lbl_tonight_long">Tonight, a big movie</string>
+    <string name="lbl_tonight_any">To watch today</string>
 </resources>

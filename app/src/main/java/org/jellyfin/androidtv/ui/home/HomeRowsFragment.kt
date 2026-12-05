@@ -39,6 +39,7 @@ import org.jellyfin.androidtv.data.repository.NotificationsRepository
 import org.jellyfin.androidtv.data.repository.SeerrRepository
 import org.jellyfin.androidtv.data.repository.SeerrStatus
 import org.jellyfin.androidtv.data.repository.TrendingEntry
+import org.jellyfin.androidtv.data.repository.TonightRepository
 import org.jellyfin.androidtv.data.repository.TrendingRepository
 import org.jellyfin.androidtv.data.repository.UserViewsRepository
 import org.jellyfin.androidtv.data.service.BackgroundService
@@ -136,6 +137,9 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			val trending = TrendingRepository.getTrending(api)
 			if (trending.missing.isNotEmpty()) rows.add(0, HomeFragmentTrendingMissingRow(trending.missing))
 			if (trending.inLibrary.isNotEmpty()) rows.add(0, HomeFragmentTrendingRow(trending.inLibrary))
+
+			// "Tonight" suggestions, shown at the very top
+			TonightRepository.getTonight(api)?.let { rows.add(0, HomeFragmentTonightRow(it)) }
 
 			// Add sections to layout
 			withContext(Dispatchers.Main) {

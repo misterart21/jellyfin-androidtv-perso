@@ -42,6 +42,7 @@ import org.jellyfin.androidtv.ui.navigation.ActivityDestinations
 import org.jellyfin.androidtv.ui.navigation.Destinations
 import org.jellyfin.androidtv.ui.navigation.NavigationRepository
 import org.jellyfin.androidtv.ui.playback.MediaManager
+import org.jellyfin.androidtv.ui.random.RandomMoviePicker
 import org.jellyfin.androidtv.ui.settings.compat.SettingsViewModel
 import org.jellyfin.androidtv.util.apiclient.getUrl
 import org.jellyfin.androidtv.util.apiclient.primaryImage
@@ -163,22 +164,7 @@ private fun MainToolbar(
 					)
 					Button(
 						onClick = {
-							coroutineScope.launch {
-								// Pick one random movie from all libraries and open its page
-								val movie = runCatching {
-									withContext(Dispatchers.IO) {
-										api.itemsApi.getItems(
-											includeItemTypes = listOf(BaseItemKind.MOVIE),
-											recursive = true,
-											isMissing = false,
-											sortBy = listOf(ItemSortBy.RANDOM),
-											limit = 1,
-										).content.items.firstOrNull()
-									}
-								}.onFailure { Timber.e(it, "Unable to pick a random movie") }.getOrNull()
-
-								if (movie != null) navigationRepository.navigate(Destinations.itemDetails(movie.id))
-							}
+							activity?.let { RandomMoviePicker(it, api, navigationRepository, coroutineScope).show() }
 						},
 						content = { Text(stringResource(R.string.lbl_random_movie)) }
 					)
