@@ -3,6 +3,8 @@ package org.jellyfin.androidtv.ui.home
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.View
+import android.widget.Toast
+import android.app.AlertDialog
 import androidx.leanback.app.RowsSupportFragment
 import androidx.leanback.widget.ListRow
 import androidx.leanback.widget.OnItemViewClickedListener
@@ -24,6 +26,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.auth.repository.UserRepository
 import org.jellyfin.androidtv.constant.CustomMessage
 import org.jellyfin.androidtv.constant.HomeSectionType
@@ -32,6 +35,8 @@ import org.jellyfin.androidtv.constant.QueryType
 import org.jellyfin.androidtv.data.model.DataRefreshService
 import org.jellyfin.androidtv.data.repository.CustomMessageRepository
 import org.jellyfin.androidtv.data.repository.NotificationsRepository
+import org.jellyfin.androidtv.data.repository.SeerrRepository
+import org.jellyfin.androidtv.data.repository.TrendingEntry
 import org.jellyfin.androidtv.data.repository.TrendingRepository
 import org.jellyfin.androidtv.data.repository.UserViewsRepository
 import org.jellyfin.androidtv.data.service.BackgroundService
@@ -125,9 +130,10 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 				HomeSectionType.NONE -> Unit
 			}
 
-			// Trending right now (TMDB) and available in the library, shown first
-			val trendingItems = TrendingRepository.getTrendingInLibrary(api)
-			if (trendingItems.isNotEmpty()) rows.add(0, HomeFragmentTrendingRow(trendingItems))
+			// Trending right now (TMDB): what is in the library first, then what is missing
+			val trending = TrendingRepository.getTrending(api)
+			if (trending.missing.isNotEmpty()) rows.add(0, HomeFragmentTrendingMissingRow(trending.missing))
+			if (trending.inLibrary.isNotEmpty()) rows.add(0, HomeFragmentTrendingRow(trending.inLibrary))
 
 			// Add sections to layout
 			withContext(Dispatchers.Main) {
@@ -154,6 +160,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 
 		onItemViewClickedListener = CompositeClickedListener().apply {
 			registerListener(ItemViewClickedListener())
+			registerListener { _, item, _, _ -> if (item is TrendingEntry) confirmSeerrRequest(item) }
 			registerListener(notificationsRow::onItemClicked)
 		}
 
@@ -245,6 +252,28 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 		super.onDestroy()
 
 		mediaManager.removeAudioEventListener(this)
+	}
+
+	private fun confirmSeerrRequest(entry: TrendingEntry) {
+		val context = requireContext()
+		if (!SeerrRepository.isEnabled) {
+			Toast.makeText(context, R.string.msg_seerr_not_configured, Toast.LENGTH_LONG).show()
+			return
+		}
+
+		AlertDialog.Builder(context)
+			.setTitle(entry.title)
+			.setMessage(R.string.msg_seerr_request_confirm)
+			.setPositiveButton(R.string.btn_seerr_request) { _, _ ->
+				lifecycleScope.launch {
+					val error = SeerrRepository.request(entry)
+					val message = if (error == null) getString(R.string.msg_seerr_request_sent, entry.title)
+					else getString(R.string.msg_seerr_request_failed, error)
+					Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+				}
+			}
+			.setNegativeButton(R.string.lbl_cancel, null)
+			.show()
 	}
 
 	private inner class ItemViewClickedListener : OnItemViewClickedListener {

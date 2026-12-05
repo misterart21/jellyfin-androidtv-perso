@@ -26,6 +26,12 @@ android {
 		}
 		val tmdbApiKey = localProperties.getProperty("tmdb.apiKey") ?: getProperty("tmdb.apiKey") ?: ""
 		buildConfigField("String", "TMDB_API_KEY", "\"$tmdbApiKey\"")
+
+		// Seerr server for the "Trending to add" home row (seerr.url=http://..., seerr.apiKey=...)
+		val seerrUrl = localProperties.getProperty("seerr.url") ?: getProperty("seerr.url") ?: ""
+		val seerrApiKey = localProperties.getProperty("seerr.apiKey") ?: getProperty("seerr.apiKey") ?: ""
+		buildConfigField("String", "SEERR_URL", "\"$seerrUrl\"")
+		buildConfigField("String", "SEERR_API_KEY", "\"$seerrApiKey\"")
 	}
 
 	buildFeatures {

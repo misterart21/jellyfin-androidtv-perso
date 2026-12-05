@@ -18,8 +18,30 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
+ * A movie or series that is trending on TMDB.
+ */
+data class TrendingEntry(
+	val tmdbId: Int,
+	/** "movie" or "tv" */
+	val mediaType: String,
+	val title: String,
+	val year: String?,
+	val posterPath: String?,
+) {
+	val key get() = "$mediaType:$tmdbId"
+	val posterUrl get() = posterPath?.let { "https://image.tmdb.org/t/p/w342$it" }
+}
+
+data class TrendingResult(
+	/** Trending items available in the library, most popular first */
+	val inLibrary: List<BaseItemDto>,
+	/** Trending items missing from the library, most popular first */
+	val missing: List<TrendingEntry>,
+)
+
+/**
  * Finds the movies and series that are trending right now (according to TMDB)
- * and that are available in the user's Jellyfin libraries.
+ * and splits them between the ones in the Jellyfin libraries and the missing ones.
  */
 object TrendingRepository {
 	private const val TMDB_PAGES = 3
@@ -27,15 +49,15 @@ object TrendingRepository {
 
 	val isEnabled get() = BuildConfig.TMDB_API_KEY.isNotBlank()
 
-	suspend fun getTrendingInLibrary(api: ApiClient): List<BaseItemDto> = withContext(Dispatchers.IO) {
-		if (!isEnabled) return@withContext emptyList()
+	suspend fun getTrending(api: ApiClient): TrendingResult = withContext(Dispatchers.IO) {
+		val empty = TrendingResult(emptyList(), emptyList())
+		if (!isEnabled) return@withContext empty
 
 		runCatching {
-			// 1. Trending TMDB ids, most popular first: "movie:123", "tv:456"
-			val trendingKeys = fetchTrendingKeys()
-			if (trendingKeys.isEmpty()) return@runCatching emptyList()
+			val trending = fetchTrending().distinctBy { it.key }
+			if (trending.isEmpty()) return@runCatching empty
 
-			// 2. Every movie and series of the library that has a TMDB id
+			// Every movie and series of the library that has a TMDB id
 			val libraryItems = api.itemsApi.getItems(
 				includeItemTypes = listOf(BaseItemKind.MOVIE, BaseItemKind.SERIES),
 				recursive = true,
@@ -54,13 +76,15 @@ object TrendingRepository {
 				"$type:$tmdbId" to item
 			}.toMap()
 
-			// 3. Keep the TMDB popularity order
-			trendingKeys.mapNotNull { itemsByKey[it] }.distinctBy { it.id }.take(MAX_ITEMS)
-		}.onFailure { Timber.w(it, "Unable to load trending items") }.getOrDefault(emptyList())
+			TrendingResult(
+				inLibrary = trending.mapNotNull { itemsByKey[it.key] }.distinctBy { it.id }.take(MAX_ITEMS),
+				missing = trending.filter { it.key !in itemsByKey }.take(MAX_ITEMS),
+			)
+		}.onFailure { Timber.w(it, "Unable to load trending items") }.getOrDefault(empty)
 	}
 
-	private fun fetchTrendingKeys(): List<String> = (1..TMDB_PAGES).flatMap { page ->
-		val url = URL("https://api.themoviedb.org/3/trending/all/week?page=$page&api_key=${BuildConfig.TMDB_API_KEY}")
+	private fun fetchTrending(): List<TrendingEntry> = (1..TMDB_PAGES).flatMap { page ->
+		val url = URL("https://api.themoviedb.org/3/trending/all/week?page=$page&language=fr-FR&api_key=${BuildConfig.TMDB_API_KEY}")
 		val connection = url.openConnection() as HttpURLConnection
 		try {
 			connection.connectTimeout = 10_000
@@ -72,9 +96,19 @@ object TrendingRepository {
 			val body = connection.inputStream.bufferedReader().use { it.readText() }
 			Json.parseToJsonElement(body).jsonObject["results"]?.jsonArray.orEmpty().mapNotNull { result ->
 				val obj = result.jsonObject
-				val type = obj["media_type"]?.jsonPrimitive?.content
+				fun string(name: String) = obj[name]?.jsonPrimitive?.content?.takeIf { it.isNotBlank() && it != "null" }
+
+				val type = string("media_type")
 				val id = obj["id"]?.jsonPrimitive?.intOrNull
-				if (id != null && (type == "movie" || type == "tv")) "$type:$id" else null
+				if (id == null || (type != "movie" && type != "tv")) return@mapNotNull null
+
+				TrendingEntry(
+					tmdbId = id,
+					mediaType = type,
+					title = string("title") ?: string("name") ?: return@mapNotNull null,
+					year = (string("release_date") ?: string("first_air_date"))?.take(4),
+					posterPath = string("poster_path"),
+				)
 			}
 		} finally {
 			connection.disconnect()

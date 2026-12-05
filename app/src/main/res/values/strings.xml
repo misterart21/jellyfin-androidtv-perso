@@ -701,4 +701,10 @@
     <string name="truehd_atmos">TrueHD Atmos</string>
     <string name="lbl_random_movie">Random movie</string>
     <string name="lbl_trending_now">Trending now</string>
+    <string name="lbl_trending_to_add">Trending to add</string>
+    <string name="msg_seerr_not_configured">Seerr is not configured</string>
+    <string name="msg_seerr_request_confirm">Request it on Seerr?</string>
+    <string name="btn_seerr_request">Request</string>
+    <string name="msg_seerr_request_sent">Request sent for %1$s</string>
+    <string name="msg_seerr_request_failed">Request failed: %1$s</string>
 </resources>

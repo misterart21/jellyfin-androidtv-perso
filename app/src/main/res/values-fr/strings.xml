@@ -712,4 +712,10 @@
     <string name="lbl_3d">3D</string>
     <string name="lbl_random_movie">Film aléatoire</string>
     <string name="lbl_trending_now">Tendances du moment</string>
+    <string name="lbl_trending_to_add">Tendances à ajouter</string>
+    <string name="msg_seerr_not_configured">Seerr n\'est pas configuré</string>
+    <string name="msg_seerr_request_confirm">Le demander sur Seerr ?</string>
+    <string name="btn_seerr_request">Demander</string>
+    <string name="msg_seerr_request_sent">Demande envoyée pour %1$s</string>
+    <string name="msg_seerr_request_failed">Échec de la demande : %1$s</string>
 </resources>
