@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -20,7 +21,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImagePainter
 import coil3.compose.rememberAsyncImagePainter
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jellyfin.androidtv.R
 import org.jellyfin.androidtv.auth.repository.SessionRepository
 import org.jellyfin.androidtv.auth.repository.UserRepository
@@ -42,8 +46,12 @@ import org.jellyfin.androidtv.ui.settings.compat.SettingsViewModel
 import org.jellyfin.androidtv.util.apiclient.getUrl
 import org.jellyfin.androidtv.util.apiclient.primaryImage
 import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.itemsApi
+import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ItemSortBy
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinActivityViewModel
+import timber.log.Timber
 
 enum class MainToolbarActiveButton {
 	User,
@@ -79,6 +87,8 @@ private fun MainToolbar(
 	val navigationRepository = koinInject<NavigationRepository>()
 	val mediaManager = koinInject<MediaManager>()
 	val sessionRepository = koinInject<SessionRepository>()
+	val api = koinInject<ApiClient>()
+	val coroutineScope = rememberCoroutineScope()
 	val settingsViewModel = koinActivityViewModel<SettingsViewModel>()
 	val activity = LocalActivity.current
 	val activeButtonColors = ButtonDefaults.colors(
@@ -150,6 +160,27 @@ private fun MainToolbar(
 						},
 						colors = if (activeButton == MainToolbarActiveButton.Search) activeButtonColors else ButtonDefaults.colors(),
 						content = { Text(stringResource(R.string.lbl_search)) }
+					)
+					Button(
+						onClick = {
+							coroutineScope.launch {
+								// Pick one random movie from all libraries and open its page
+								val movie = runCatching {
+									withContext(Dispatchers.IO) {
+										api.itemsApi.getItems(
+											includeItemTypes = listOf(BaseItemKind.MOVIE),
+											recursive = true,
+											isMissing = false,
+											sortBy = listOf(ItemSortBy.RANDOM),
+											limit = 1,
+										).content.items.firstOrNull()
+									}
+								}.onFailure { Timber.e(it, "Unable to pick a random movie") }.getOrNull()
+
+								if (movie != null) navigationRepository.navigate(Destinations.itemDetails(movie.id))
+							}
+						},
+						content = { Text(stringResource(R.string.lbl_random_movie)) }
 					)
 				}
 			}
