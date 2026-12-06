@@ -36,6 +36,8 @@ import org.jellyfin.androidtv.constant.QueryType
 import org.jellyfin.androidtv.data.model.DataRefreshService
 import org.jellyfin.androidtv.data.repository.CustomMessageRepository
 import org.jellyfin.androidtv.data.repository.NotificationsRepository
+import org.jellyfin.androidtv.data.repository.PlatformEntry
+import org.jellyfin.androidtv.data.repository.PlatformRepository
 import org.jellyfin.androidtv.data.repository.SeerrRepository
 import org.jellyfin.androidtv.data.repository.SeerrStatus
 import org.jellyfin.androidtv.data.repository.TrendingEntry
@@ -142,6 +144,10 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			// "Tonight" suggestions, shown at the very top
 			TonightRepository.getTonight(api)?.let { rows.add(0, HomeFragmentTonightRow(it)) }
 
+			// Streaming platforms, at the bottom
+			val platforms = PlatformRepository.getPlatforms(api)
+			if (platforms.isNotEmpty()) rows.add(HomeFragmentPlatformsRow(platforms))
+
 			// Add sections to layout
 			withContext(Dispatchers.Main) {
 				val cardPresenter = CardPresenter()
@@ -168,6 +174,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 		onItemViewClickedListener = CompositeClickedListener().apply {
 			registerListener(ItemViewClickedListener())
 			registerListener { _, item, _, row ->
+				if (item is PlatformEntry) navigationRepository.navigate(Destinations.platformBrowser(item))
 				if (item is TrendingEntry) SeerrRequestDialog.show(requireContext(), item, (row as? ListRow)?.adapter as? ArrayObjectAdapter)
 			}
 			registerListener(notificationsRow::onItemClicked)

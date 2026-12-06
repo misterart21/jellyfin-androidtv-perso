@@ -723,4 +723,6 @@
     <string name="lbl_tonight_long">Tonight, a big movie</string>
     <string name="lbl_tonight_any">To watch today</string>
     <string name="lbl_seerr_search_results">To request on Seerr</string>
+    <string name="lbl_platforms">Streaming platforms</string>
+    <string name="lbl_platform_discover">To discover</string>
 </resources>
