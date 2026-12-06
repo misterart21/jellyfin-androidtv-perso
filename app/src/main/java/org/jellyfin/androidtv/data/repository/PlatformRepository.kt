@@ -50,8 +50,9 @@ object PlatformRepository {
 	private val platforms = listOf(
 		Platform("Netflix", 213, "netflix", listOf("netflix")),
 		Platform("Prime Video", 1024, "prime", listOf("amazon", "prime video")),
-		Platform("Disney+", 2739, "disney", listOf("disney+", "disney plus")),
-		Platform("Apple TV+", 2552, "apple", listOf("apple tv")),
+		// Disney+ also gathers the studios Disney owns: Walt Disney Pictures/Animation, Pixar, Lucasfilm, Marvel, 20th Century
+		Platform("Disney+", 2739, "disney", listOf("disney", "pixar", "lucasfilm", "marvel studios", "20th century")),
+		Platform("Apple TV+", 2552, "apple", listOf("apple tv", "apple studios", "apple original")),
 		Platform("HBO Max", 3186, "max", listOf("hbo"), exactNames = listOf("max")),
 		Platform("Canal+", 285, "canal", listOf("canal+", "canal plus"), whiteLogo = false),
 		Platform("Paramount+", 4330, "paramount", listOf("paramount+", "paramount plus")),
