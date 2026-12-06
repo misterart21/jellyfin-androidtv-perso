@@ -24,6 +24,8 @@ data class PlatformEntry(
 	val name: String,
 	val logoUrl: String?,
 	val studioIds: List<UUID>,
+	/** Draw the logo in white (false for logos that are a filled shape, like Canal+) */
+	val whiteLogo: Boolean = true,
 )
 
 /**
@@ -41,6 +43,8 @@ object PlatformRepository {
 		val aliases: List<String>,
 		/** Jellyfin studio names equal to one of these belong to the platform */
 		val exactNames: List<String> = emptyList(),
+		/** False when the logo is a filled shape with the text cut out: painting it white would hide the text */
+		val whiteLogo: Boolean = true,
 	)
 
 	private val platforms = listOf(
@@ -49,7 +53,7 @@ object PlatformRepository {
 		Platform("Disney+", 2739, "disney", listOf("disney+", "disney plus")),
 		Platform("Apple TV+", 2552, "apple", listOf("apple tv")),
 		Platform("HBO Max", 3186, "max", listOf("hbo"), exactNames = listOf("max")),
-		Platform("Canal+", 285, "canal", listOf("canal+", "canal plus")),
+		Platform("Canal+", 285, "canal", listOf("canal+", "canal plus"), whiteLogo = false),
 		Platform("Paramount+", 4330, "paramount", listOf("paramount+", "paramount plus")),
 	)
 
@@ -69,7 +73,7 @@ object PlatformRepository {
 						}.map { it.id }
 
 						if (studioIds.isEmpty()) null
-						else PlatformEntry(platform.name, fetchLogo(platform), studioIds)
+						else PlatformEntry(platform.name, fetchLogo(platform), studioIds, platform.whiteLogo)
 					}
 				}.awaitAll().filterNotNull()
 			}

@@ -25,8 +25,6 @@ class PlatformPresenter : Presenter() {
 
 		val logo = AsyncImageView(context).apply {
 			scaleType = ImageView.ScaleType.FIT_CENTER
-			// Logos are often black or colored: make them white like Seerr does
-			setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
 		}
 		val label = TextView(context).apply {
 			setTextColor(Color.WHITE)
@@ -70,6 +68,9 @@ class PlatformPresenter : Presenter() {
 		if (platform.logoUrl != null) {
 			holder.logo.visibility = View.VISIBLE
 			holder.label.visibility = View.GONE
+			// Logos are often black or colored: make them white like Seerr does
+			if (platform.whiteLogo) holder.logo.setColorFilter(Color.WHITE, PorterDuff.Mode.SRC_IN)
+			else holder.logo.clearColorFilter()
 			holder.logo.load(url = platform.logoUrl, aspectRatio = 16.0 / 9.0)
 		} else {
 			holder.logo.visibility = View.GONE
