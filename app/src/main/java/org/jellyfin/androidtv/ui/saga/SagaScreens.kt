@@ -5,6 +5,15 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.ImageView
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.key
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.zIndex
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -197,7 +206,27 @@ fun SagasScreen() {
 	}
 }
 
-// One saga
+// One saga: a cinematic timeline
+
+private sealed interface TrackItem {
+	data class Chapter(val name: String, val faded: Boolean) : TrackItem
+	data class Title(val entry: SagaEntry) : TrackItem
+}
+
+private fun formatRuntime(ticks: Long?): String? {
+	val minutes = (ticks ?: return null) / 600_000_000L
+	if (minutes <= 0) return null
+	return if (minutes >= 60) "${minutes / 60} h ${"%02d".format(minutes % 60)}" else "$minutes min"
+}
+
+private fun SagaEntry.statusLabel(isNext: Boolean) = when {
+	item == null && title.upcoming != null -> "Prochainement · ${title.upcoming}" to Color(0xFFC4CAD8)
+	item == null -> "Pas dans ta bibliothèque" to Muted
+	isWatched -> "Vu" to Watched
+	isNext -> "Suite de la saga" to NextColor
+	(item.userData?.playedPercentage ?: 0.0) > 0.0 -> "En cours" to Color.White
+	else -> "À voir" to Color(0xFFC4CAD8)
+}
 
 @Composable
 fun SagaScreen(sagaId: String) {
@@ -206,7 +235,6 @@ fun SagaScreen(sagaId: String) {
 	val context = LocalContext.current
 	var loaded by remember { mutableStateOf<LoadedSaga?>(null) }
 	var orderId by remember { mutableStateOf<String?>(null) }
-	val firstFocus = remember { FocusRequester() }
 
 	LaunchedEffect(sagaId) {
 		loaded = SagaRepository.load(api).firstOrNull { it.saga.id == sagaId }
@@ -221,128 +249,164 @@ fun SagaScreen(sagaId: String) {
 	val order = saga.saga.orders.firstOrNull { it.id == orderId } ?: saga.currentOrder(context)
 	val entries = saga.entries(order)
 	val next = saga.next(order)
-	val hero = saga.hero
+	var focusedEntry by remember(order.id) { mutableStateOf<SagaEntry?>(null) }
+	val shown = focusedEntry ?: next ?: entries.firstOrNull()
+	val shownItem = shown?.item
+	val backdropItem = shownItem ?: saga.hero
 
-	Column(
-		modifier = Modifier.fillMaxSize().background(Background).verticalScroll(rememberScrollState()),
-		verticalArrangement = Arrangement.spacedBy(16.dp),
-	) {
-		// Header: backdrop, logo, progress and what to watch next
-		Box(Modifier.fillMaxWidth().height(170.dp)) {
-			hero?.backdropUrl(api)?.let {
-				AsyncImage(url = it, scaleType = ImageView.ScaleType.CENTER_CROP, modifier = Modifier.fillMaxSize())
+	// Titles, with a chapter marker each time the group changes
+	val track = remember(order.id, saga) {
+		buildList<TrackItem> {
+			var lastGroup: String? = null
+			entries.forEachIndexed { index, entry ->
+				val group = entry.title.group
+				if (order.grouped && group != null && (index == 0 || group != lastGroup)) add(TrackItem.Chapter(group, entry.title.faded))
+				lastGroup = group
+				add(TrackItem.Title(entry))
 			}
-			Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Color(0xF20B0E14), Color(0x8C0B0E14), Color(0xD90B0E14)))))
-			Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Background))))
+		}
+	}
+	val listState = rememberLazyListState()
+	val nextFocus = remember(order.id) { FocusRequester() }
+	val nextIndex = track.indexOfFirst { it is TrackItem.Title && it.entry == (next ?: entries.firstOrNull()) }.coerceAtLeast(0)
 
+	Box(Modifier.fillMaxSize().background(Background)) {
+		// Full screen background of the selected title
+		backdropItem?.backdropUrl(api)?.let { url ->
+			key(url) {
+				AsyncImage(url = url, scaleType = ImageView.ScaleType.CENTER_CROP, modifier = Modifier.fillMaxSize())
+			}
+		}
+		Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF50B0E14), 0.45f to Color(0x990B0E14), 1f to Color(0x1A0B0E14))))
+		Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x660B0E14), 0.45f to Color.Transparent, 0.72f to Color(0xE60B0E14), 1f to Background)))
+
+		Column(Modifier.fillMaxSize()) {
+			// Saga name and viewing orders
 			Row(
-				modifier = Modifier.fillMaxSize().padding(horizontal = 48.dp, vertical = 20.dp),
+				modifier = Modifier.fillMaxWidth().padding(start = 48.dp, end = 48.dp, top = 24.dp),
 				horizontalArrangement = Arrangement.SpaceBetween,
-				verticalAlignment = Alignment.Bottom,
+				verticalAlignment = Alignment.CenterVertically,
 			) {
-				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-					Text("SAGA", fontSize = 11.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold, color = Muted)
-					SagaLogo(hero, saga.saga.name, api, 220, 60)
-					Text("${saga.watchedCount(order)} / ${saga.releasedCount(order)} vus", fontSize = 14.sp, color = Color(0xFFC4CAD8))
-				}
-
-				if (next?.item != null) {
-					Row(
-						modifier = Modifier
-							.clip(RoundedCornerShape(12.dp))
-							.background(Color(0xD9141924))
-							.padding(10.dp),
-						horizontalArrangement = Arrangement.spacedBy(12.dp),
-						verticalAlignment = Alignment.CenterVertically,
-					) {
-						Box(Modifier.size(46.dp, 69.dp).clip(RoundedCornerShape(6.dp)).background(CardColor)) {
-							next.item.posterUrl(api)?.let {
-								AsyncImage(url = it, scaleType = ImageView.ScaleType.CENTER_CROP, modifier = Modifier.fillMaxSize())
-							}
-						}
-						Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-							Text("SUITE DE LA SAGA", fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold, color = Muted)
-							Text(next.displayName, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Color.White)
-							Button(onClick = { navigationRepository.navigate(Destinations.itemDetails(next.item.id)) }) {
-								Text("Ouvrir")
-							}
+				Text(
+					"SAGA ${saga.saga.name.uppercase()} · ${saga.watchedCount(order)} / ${saga.releasedCount(order)} VUS",
+					fontSize = 12.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC4CAD8),
+				)
+				Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+					saga.saga.orders.forEach { candidate ->
+						val selected = candidate.id == order.id
+						Button(
+							onClick = {
+								orderId = candidate.id
+								context.saveOrderId(saga.saga.id, candidate.id)
+							},
+							colors = if (selected) ButtonDefaults.colors(containerColor = Color.White, contentColor = Background) else ButtonDefaults.colors(),
+						) {
+							Text(candidate.name, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
 						}
 					}
 				}
 			}
-		}
 
-		// Viewing orders
-		Column(Modifier.padding(horizontal = 48.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-			Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-				saga.saga.orders.forEachIndexed { index, candidate ->
-					val selected = candidate.id == order.id
-					Button(
-						onClick = {
-							orderId = candidate.id
-							context.saveOrderId(saga.saga.id, candidate.id)
-						},
-						colors = if (selected) ButtonDefaults.colors(containerColor = Color.White, contentColor = Background) else ButtonDefaults.colors(),
-						modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier,
-					) {
-						Text(candidate.name, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+			// Selected title, in large
+			Column(
+				modifier = Modifier.weight(1f).width(470.dp).padding(start = 48.dp),
+				verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
+			) {
+				val logo = shownItem?.logoUrl(api)
+				if (logo != null) {
+					key(logo) {
+						AsyncImage(url = logo, scaleType = ImageView.ScaleType.FIT_START, modifier = Modifier.size(300.dp, 90.dp))
+					}
+				} else if (shown != null) {
+					Text(shown.displayName, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White, lineHeight = 38.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+				}
+
+				if (shown != null) {
+					val status = shown.statusLabel(shown == next)
+					Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+						Text(status.first, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = status.second)
+						val meta = listOfNotNull(
+							shown.title.era?.takeIf { order.showEras },
+							(shownItem?.productionYear ?: shown.title.year).toString(),
+							formatRuntime(shownItem?.runTimeTicks),
+						).joinToString("  ·  ")
+						Text(meta, fontSize = 14.sp, color = Color(0xFFC4CAD8))
+					}
+					shownItem?.overview?.let {
+						Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = Color(0xFFD5DAE4), maxLines = 3, overflow = TextOverflow.Ellipsis)
+					}
+				}
+				Text(order.description, fontSize = 12.sp, color = Muted, maxLines = 2)
+			}
+
+			// The timeline
+			LazyRow(
+				state = listState,
+				contentPadding = PaddingValues(start = 48.dp, end = 120.dp),
+				verticalAlignment = Alignment.Bottom,
+				modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 26.dp),
+			) {
+				itemsIndexed(track) { index, item ->
+					when (item) {
+						is TrackItem.Chapter -> ChapterMarker(item)
+						is TrackItem.Title -> {
+							val entry = item.entry
+							TimelineCard(
+								entry = entry,
+								posterUrl = entry.item?.posterUrl(api),
+								isNext = entry == next,
+								faded = entry.title.faded && order.grouped,
+								lineLit = entry.isWatched,
+								era = entry.title.era?.takeIf { order.showEras } ?: entry.title.upcoming ?: (entry.item?.productionYear ?: entry.title.year).toString(),
+								modifier = if (index == nextIndex) Modifier.focusRequester(nextFocus) else Modifier,
+								onFocused = { focusedEntry = entry },
+								onClick = { entry.item?.let { navigationRepository.navigate(Destinations.itemDetails(it.id)) } },
+							)
+						}
 					}
 				}
 			}
-			Text(order.description, fontSize = 13.sp, color = Muted)
 		}
-
-		// Titles: one row, or one row per timeline
-		val sections: List<Pair<String?, List<SagaEntry>>> = if (order.grouped) {
-			entries.groupBy { it.title.group.orEmpty() }.map { (group, list) -> group.ifEmpty { null } to list }
-		} else {
-			listOf(null to entries)
-		}
-
-		sections.forEach { (header, list) ->
-			Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-				if (header != null) {
-					Text(
-						header.uppercase(), fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold,
-						color = Muted, modifier = Modifier.padding(horizontal = 48.dp),
-					)
-				}
-				LazyRow(
-					contentPadding = PaddingValues(horizontal = 48.dp, vertical = 6.dp),
-					horizontalArrangement = Arrangement.spacedBy(12.dp),
-				) {
-					items(list) { entry ->
-						PosterCard(
-							entry = entry,
-							posterUrl = entry.item?.posterUrl(api),
-							isNext = entry == next,
-							showEra = order.showEras,
-							dimmed = entry.title.faded && order.grouped,
-							onClick = { entry.item?.let { navigationRepository.navigate(Destinations.itemDetails(it.id)) } },
-						)
-					}
-				}
-			}
-		}
-
-		Box(Modifier.height(24.dp))
 	}
 
-	LaunchedEffect(saga) {
-		runCatching { firstFocus.requestFocus() }
+	// Open on what to watch next
+	LaunchedEffect(order.id, saga) {
+		listState.scrollToItem((nextIndex - 1).coerceAtLeast(0))
+		delay(150)
+		runCatching { nextFocus.requestFocus() }
 	}
 }
 
 @Composable
-private fun PosterCard(
+private fun ChapterMarker(chapter: TrackItem.Chapter) {
+	Column(Modifier.width(150.dp).padding(end = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+		Text(
+			chapter.name.uppercase(), fontSize = 13.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold, lineHeight = 17.sp,
+			color = if (chapter.faded) Muted else NextColor, maxLines = 3,
+		)
+		Box(Modifier.width(1.dp).height(96.dp).background(if (chapter.faded) Color(0x335D6578) else Color(0x66FFCF5A)))
+		Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
+			Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0x553A4258)))
+			Box(Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)).background(if (chapter.faded) Muted else NextColor))
+		}
+		Text(" ", fontSize = 11.sp)
+	}
+}
+
+@Composable
+private fun TimelineCard(
 	entry: SagaEntry,
 	posterUrl: String?,
 	isNext: Boolean,
-	showEra: Boolean,
-	dimmed: Boolean,
+	faded: Boolean,
+	lineLit: Boolean,
+	era: String,
+	modifier: Modifier,
+	onFocused: () -> Unit,
 	onClick: () -> Unit,
 ) {
 	var focused by remember { mutableStateOf(false) }
+	val scale by animateFloatAsState(if (focused) 1.14f else 1f, label = "scale")
 	val shape = RoundedCornerShape(8.dp)
 	val borderColor = when {
 		focused -> Color.White
@@ -350,43 +414,72 @@ private fun PosterCard(
 		else -> Color.Transparent
 	}
 
-	val status = when {
-		entry.item == null && entry.title.upcoming != null -> "Prochainement · ${entry.title.upcoming}" to Color(0xFFC4CAD8)
-		entry.item == null -> "Absent" to Muted
-		entry.isWatched -> "Vu" to Watched
-		isNext -> "Suite" to NextColor
-		(entry.item.userData?.playedPercentage ?: 0.0) > 0.0 -> "En cours" to Color.White
-		else -> "À voir" to Muted
-	}
-	val statusText = if (showEra && entry.title.era != null && entry.title.upcoming == null) "${status.first} · ${entry.title.era}" else status.first
-
 	Column(
-		modifier = Modifier
-			.width(92.dp)
-			.onFocusChanged { focused = it.isFocused }
-			.clickable(enabled = entry.item != null, onClick = onClick),
-		verticalArrangement = Arrangement.spacedBy(5.dp),
+		modifier = modifier
+			.width(112.dp)
+			.zIndex(if (focused) 1f else 0f)
+			.onFocusChanged {
+				focused = it.isFocused
+				if (it.isFocused) onFocused()
+			}
+			.clickable(onClick = onClick),
+		verticalArrangement = Arrangement.spacedBy(8.dp),
 	) {
 		Box(
 			modifier = Modifier
-				.size(92.dp, 138.dp)
+				.padding(horizontal = 8.dp)
+				.size(96.dp, 144.dp)
+				.graphicsLayer {
+					scaleX = scale
+					scaleY = scale
+					transformOrigin = TransformOrigin(0.5f, 1f)
+					alpha = if (faded && !focused) 0.45f else 1f
+				}
 				.clip(shape)
 				.background(CardColor)
-				.border(if (borderColor == Color.Transparent) 0.dp else 3.dp, borderColor, shape),
+				.border(if (borderColor == Color.Transparent) 1.dp else 3.dp, if (borderColor == Color.Transparent) Color(0x22FFFFFF) else borderColor, shape),
 			contentAlignment = Alignment.Center,
 		) {
 			if (posterUrl != null) {
-				AsyncImage(
-					url = posterUrl,
-					scaleType = ImageView.ScaleType.CENTER_CROP,
-					modifier = Modifier.fillMaxSize().then(if (dimmed && !focused) Modifier.background(Color.Black) else Modifier),
-				)
-				if (dimmed && !focused) Box(Modifier.fillMaxSize().background(Color(0x990B0E14)))
+				AsyncImage(url = posterUrl, scaleType = ImageView.ScaleType.CENTER_CROP, modifier = Modifier.fillMaxSize())
 			} else {
-				Text(entry.displayName, fontSize = 11.sp, color = Muted, modifier = Modifier.padding(6.dp))
+				Text(entry.displayName, fontSize = 11.sp, color = Muted, modifier = Modifier.padding(8.dp))
+			}
+
+			if (entry.isWatched) {
+				Box(
+					Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xE60B0E14)),
+					contentAlignment = Alignment.Center,
+				) { Text("✓", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Watched) }
+			}
+			if (isNext) {
+				Box(Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(NextColor).padding(horizontal = 6.dp, vertical = 2.dp)) {
+					Text("SUITE", fontSize = 9.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold, color = Background)
+				}
 			}
 		}
-		Text(entry.displayName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-		Text(statusText, fontSize = 11.sp, color = status.second, maxLines = 2)
+
+		// Timeline segment: lit once watched
+		Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.Center) {
+			Box(Modifier.fillMaxWidth().height(2.dp).background(if (lineLit) Color(0xCCFFFFFF) else Color(0x553A4258)))
+			Box(
+				Modifier
+					.size(if (isNext || focused) 14.dp else 9.dp)
+					.clip(RoundedCornerShape(7.dp))
+					.background(
+						when {
+							isNext -> NextColor
+							entry.isWatched -> Color.White
+							entry.item == null -> Color(0xFF3A4258)
+							else -> Color(0xFF8D95A9)
+						}
+					),
+			)
+		}
+		Text(
+			era, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+			color = if (focused || isNext) Color.White else Muted,
+			modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+		)
 	}
 }
