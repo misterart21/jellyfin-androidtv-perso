@@ -25,6 +25,9 @@ data class LoadedSaga(val saga: Saga, val items: Map<String, BaseItemDto>) {
 
 	fun watchedCount(order: SagaOrder) = entries(order).count { it.isWatched }
 
+	/** Titles that count in progress: released ones and those already in the library */
+	fun releasedCount(order: SagaOrder) = entries(order).count { it.item != null || it.title.upcoming == null }
+
 	val hero get() = items[saga.heroKey] ?: items.values.firstOrNull()
 }
 

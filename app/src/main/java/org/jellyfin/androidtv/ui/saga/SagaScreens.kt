@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.sp
 import androidx.fragment.app.Fragment
 import androidx.fragment.compose.content
 import org.jellyfin.androidtv.data.saga.LoadedSaga
-import org.jellyfin.androidtv.data.saga.SagaBranch
 import org.jellyfin.androidtv.data.saga.SagaCatalog
 import org.jellyfin.androidtv.data.saga.SagaEntry
 import org.jellyfin.androidtv.data.saga.SagaRepository
@@ -147,7 +146,7 @@ fun SagasScreen() {
 			else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
 				items(loaded) { saga ->
 					val order = saga.currentOrder(context)
-					val total = saga.entries(order).size
+					val total = saga.releasedCount(order)
 					val watched = saga.watchedCount(order)
 					val next = saga.next(order)
 					var focused by remember { mutableStateOf(false) }
@@ -244,7 +243,7 @@ fun SagaScreen(sagaId: String) {
 				Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
 					Text("SAGA", fontSize = 11.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold, color = Muted)
 					SagaLogo(hero, saga.saga.name, api, 220, 60)
-					Text("${saga.watchedCount(order)} / ${entries.size} vus", fontSize = 14.sp, color = Color(0xFFC4CAD8))
+					Text("${saga.watchedCount(order)} / ${saga.releasedCount(order)} vus", fontSize = 14.sp, color = Color(0xFFC4CAD8))
 				}
 
 				if (next?.item != null) {
@@ -294,8 +293,8 @@ fun SagaScreen(sagaId: String) {
 		}
 
 		// Titles: one row, or one row per timeline
-		val sections = if (order.branched) {
-			entries.groupBy { it.title.branch }.map { (branch, list) -> branchName(branch) to list }
+		val sections: List<Pair<String?, List<SagaEntry>>> = if (order.grouped) {
+			entries.groupBy { it.title.group.orEmpty() }.map { (group, list) -> group.ifEmpty { null } to list }
 		} else {
 			listOf(null to entries)
 		}
@@ -318,7 +317,7 @@ fun SagaScreen(sagaId: String) {
 							posterUrl = entry.item?.posterUrl(api),
 							isNext = entry == next,
 							showEra = order.showEras,
-							dimmed = entry.title.branch == SagaBranch.ORIGINAL && order.branched,
+							dimmed = entry.title.faded && order.grouped,
 							onClick = { entry.item?.let { navigationRepository.navigate(Destinations.itemDetails(it.id)) } },
 						)
 					}
@@ -332,12 +331,6 @@ fun SagaScreen(sagaId: String) {
 	LaunchedEffect(saga) {
 		runCatching { firstFocus.requestFocus() }
 	}
-}
-
-private fun branchName(branch: SagaBranch) = when (branch) {
-	SagaBranch.MAIN -> "Avant la bifurcation"
-	SagaBranch.REWRITTEN -> "Ligne temporelle réécrite"
-	SagaBranch.ORIGINAL -> "Ligne temporelle d'origine · effacée"
 }
 
 @Composable
@@ -358,13 +351,14 @@ private fun PosterCard(
 	}
 
 	val status = when {
+		entry.item == null && entry.title.upcoming != null -> "Prochainement · ${entry.title.upcoming}" to Color(0xFFC4CAD8)
 		entry.item == null -> "Absent" to Muted
 		entry.isWatched -> "Vu" to Watched
 		isNext -> "Suite" to NextColor
 		(entry.item.userData?.playedPercentage ?: 0.0) > 0.0 -> "En cours" to Color.White
 		else -> "À voir" to Muted
 	}
-	val statusText = if (showEra && entry.title.era != null) "${status.first} · ${entry.title.era}" else status.first
+	val statusText = if (showEra && entry.title.era != null && entry.title.upcoming == null) "${status.first} · ${entry.title.era}" else status.first
 
 	Column(
 		modifier = Modifier
@@ -393,6 +387,6 @@ private fun PosterCard(
 			}
 		}
 		Text(entry.displayName, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-		Text(statusText, fontSize = 11.sp, color = status.second, maxLines = 1)
+		Text(statusText, fontSize = 11.sp, color = status.second, maxLines = 2)
 	}
 }
