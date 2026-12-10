@@ -17,7 +17,12 @@ import org.jellyfin.androidtv.data.repository.TrendingEntry
 object SeerrRequestDialog {
 	private val scope = MainScope()
 
-	fun show(context: Context, entry: TrendingEntry, rowAdapter: ArrayObjectAdapter?) {
+	fun show(
+		context: Context,
+		entry: TrendingEntry,
+		rowAdapter: ArrayObjectAdapter?,
+		onRequested: ((TrendingEntry) -> Unit)? = null,
+	) {
 		if (!SeerrRepository.isEnabled) {
 			Toast.makeText(context, R.string.msg_seerr_not_configured, Toast.LENGTH_LONG).show()
 			return
@@ -36,6 +41,7 @@ object SeerrRequestDialog {
 			.setPositiveButton(R.string.btn_seerr_request) { _, _ ->
 				scope.launch {
 					val error = SeerrRepository.request(entry)
+					if (error == null) onRequested?.invoke(entry.copy(seerrStatus = SeerrStatus.PENDING))
 					if (error == null) rowAdapter?.let { adapter ->
 						val index = adapter.indexOf(entry)
 						if (index >= 0) adapter.replace(index, entry.copy(seerrStatus = SeerrStatus.PENDING))

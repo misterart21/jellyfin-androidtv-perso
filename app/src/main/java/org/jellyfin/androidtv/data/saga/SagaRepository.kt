@@ -64,7 +64,7 @@ object SagaRepository {
 	}
 
 	/** "X-Men : Le Commencement" → "xmenlecommencement" */
-	private fun normalize(value: String) = Normalizer.normalize(value, Normalizer.Form.NFD)
+	fun normalize(value: String) = Normalizer.normalize(value, Normalizer.Form.NFD)
 		.replace(Regex("\\p{M}+"), "")
 		.lowercase()
 		.replace(Regex("[^a-z0-9]"), "")

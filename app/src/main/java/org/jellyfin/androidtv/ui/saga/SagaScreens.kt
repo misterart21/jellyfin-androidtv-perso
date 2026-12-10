@@ -5,6 +5,15 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.ImageView
+import android.widget.Toast
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import org.jellyfin.androidtv.R
+import org.jellyfin.androidtv.data.repository.SeerrRepository
+import org.jellyfin.androidtv.data.repository.TrendingEntry
+import org.jellyfin.androidtv.data.saga.SagaSeerr
+import org.jellyfin.androidtv.ui.seerr.SeerrRequestDialog
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -250,6 +259,9 @@ fun SagaScreen(sagaId: String) {
 	val entries = saga.entries(order)
 	val next = saga.next(order)
 	var focusedEntry by remember(order.id) { mutableStateOf<SagaEntry?>(null) }
+	val scope = rememberCoroutineScope()
+	// Missing titles looked up on Seerr, by title key (null: not found)
+	val seerr = remember { mutableStateMapOf<String, TrendingEntry?>() }
 	val shown = focusedEntry ?: next ?: entries.firstOrNull()
 	val shownItem = shown?.item
 	val backdropItem = shownItem ?: saga.hero
@@ -266,6 +278,27 @@ fun SagaScreen(sagaId: String) {
 			}
 		}
 	}
+	LaunchedEffect(shown?.title?.key) {
+		val current = shown ?: return@LaunchedEffect
+		val title = current.title
+		if (current.item == null && SeerrRepository.isEnabled && !seerr.containsKey(title.key)) {
+			seerr[title.key] = SagaSeerr.find(title)
+		}
+	}
+
+	fun requestMissing(entry: SagaEntry) {
+		scope.launch {
+			val key = entry.title.key
+			val found = if (seerr.containsKey(key)) seerr[key] else SagaSeerr.find(entry.title).also { seerr[key] = it }
+			if (found == null) {
+				val message = if (SeerrRepository.isEnabled) "Introuvable sur Seerr" else context.getString(R.string.msg_seerr_not_configured)
+				Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+			} else {
+				SeerrRequestDialog.show(context, found, null) { seerr[key] = it }
+			}
+		}
+	}
+
 	val listState = rememberLazyListState()
 	val nextFocus = remember(order.id) { FocusRequester() }
 	val nextIndex = track.indexOfFirst { it is TrackItem.Title && it.entry == (next ?: entries.firstOrNull()) }.coerceAtLeast(0)
@@ -322,7 +355,12 @@ fun SagaScreen(sagaId: String) {
 				}
 
 				if (shown != null) {
-					val status = shown.statusLabel(shown == next)
+					val seerrStatus = seerr[shown.title.key]?.seerrStatus
+					val status = if (shown.item == null && seerrStatus != null) {
+						"${context.getString(seerrStatus.labelRes)} sur Seerr" to Color(0xFFF5CF55)
+					} else {
+						shown.statusLabel(shown == next)
+					}
 					Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
 						Text(status.first, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = status.second)
 						val meta = listOfNotNull(
@@ -331,6 +369,9 @@ fun SagaScreen(sagaId: String) {
 							formatRuntime(shownItem?.runTimeTicks),
 						).joinToString("  ·  ")
 						Text(meta, fontSize = 14.sp, color = Color(0xFFC4CAD8))
+					}
+					if (shown.item == null && SeerrRepository.isEnabled && seerrStatus == null) {
+						Text("Appuie sur OK pour le demander sur Seerr", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NextColor)
 					}
 					shownItem?.overview?.let {
 						Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = Color(0xFFD5DAE4), maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -360,7 +401,11 @@ fun SagaScreen(sagaId: String) {
 								era = entry.title.era?.takeIf { order.showEras } ?: entry.title.upcoming ?: (entry.item?.productionYear ?: entry.title.year).toString(),
 								modifier = if (index == nextIndex) Modifier.focusRequester(nextFocus) else Modifier,
 								onFocused = { focusedEntry = entry },
-								onClick = { entry.item?.let { navigationRepository.navigate(Destinations.itemDetails(it.id)) } },
+								onClick = {
+									val item = entry.item
+									if (item != null) navigationRepository.navigate(Destinations.itemDetails(item.id))
+									else requestMissing(entry)
+								},
 							)
 						}
 					}
@@ -451,6 +496,12 @@ private fun TimelineCard(
 					Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xE60B0E14)),
 					contentAlignment = Alignment.Center,
 				) { Text("✓", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Watched) }
+			}
+			if (entry.item == null) {
+				Box(
+					Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xE60B0E14)),
+					contentAlignment = Alignment.Center,
+				) { Text("+", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NextColor) }
 			}
 			if (isNext) {
 				Box(Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(NextColor).padding(horizontal = 6.dp, vertical = 2.dp)) {
