@@ -24,6 +24,8 @@ import org.jellyfin.androidtv.ui.playback.nextup.NextUpFragment
 import org.jellyfin.androidtv.ui.playback.stillwatching.StillWatchingFragment
 import org.jellyfin.androidtv.ui.player.photo.PhotoPlayerFragment
 import org.jellyfin.androidtv.ui.player.video.VideoPlayerFragment
+import org.jellyfin.androidtv.ui.saga.SagaFragment
+import org.jellyfin.androidtv.ui.saga.SagasFragment
 import org.jellyfin.androidtv.ui.search.SearchFragment
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
@@ -61,6 +63,12 @@ object Destinations {
 	// TODO only pass item id instead of complete JSON to browsing destinations
 	fun folderBrowser(item: BaseItemDto) = fragmentDestination<GenericFolderFragment> {
 		putString(Extras.Folder, Json.encodeToString(item))
+	}
+
+	val sagas = fragmentDestination<SagasFragment>()
+
+	fun saga(id: String) = fragmentDestination<SagaFragment> {
+		putString(SagaFragment.ARG_SAGA_ID, id)
 	}
 
 	fun platformBrowser(platform: PlatformEntry) = fragmentDestination<PlatformBrowseFragment> {

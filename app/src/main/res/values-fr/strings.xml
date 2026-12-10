@@ -736,4 +736,5 @@
     <string name="lbl_seerr_search_results">À demander sur Seerr</string>
     <string name="lbl_platforms">Plateformes</string>
     <string name="lbl_platform_discover">À découvrir</string>
+    <string name="lbl_sagas">Sagas</string>
 </resources>

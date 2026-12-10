@@ -168,6 +168,10 @@ private fun MainToolbar(
 						},
 						content = { Text(stringResource(R.string.lbl_random_movie)) }
 					)
+					Button(
+						onClick = { navigationRepository.navigate(Destinations.sagas) },
+						content = { Text(stringResource(R.string.lbl_sagas)) }
+					)
 				}
 			}
 		},

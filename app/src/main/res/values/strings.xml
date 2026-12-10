@@ -725,4 +725,5 @@
     <string name="lbl_seerr_search_results">To request on Seerr</string>
     <string name="lbl_platforms">Streaming platforms</string>
     <string name="lbl_platform_discover">To discover</string>
+    <string name="lbl_sagas">Sagas</string>
 </resources>

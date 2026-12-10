@@ -1,0 +1,68 @@
+package org.jellyfin.androidtv.data.saga
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.jellyfin.androidtv.data.repository.ItemRepository
+import org.jellyfin.sdk.api.client.ApiClient
+import org.jellyfin.sdk.api.client.extensions.itemsApi
+import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.BaseItemKind
+import org.jellyfin.sdk.model.api.ItemFields
+import timber.log.Timber
+import java.text.Normalizer
+
+data class SagaEntry(val title: SagaTitle, val item: BaseItemDto?) {
+	val displayName get() = item?.name ?: title.titles.first()
+	val isWatched get() = item?.userData?.played == true
+}
+
+/** A saga with the library items found for it, keyed by [SagaTitle.key]. */
+data class LoadedSaga(val saga: Saga, val items: Map<String, BaseItemDto>) {
+	fun entries(order: SagaOrder) = order.keys.mapNotNull { key -> saga.title(key)?.let { SagaEntry(it, items[key]) } }
+
+	/** First title of [order] that is in the library and not watched yet */
+	fun next(order: SagaOrder) = entries(order).firstOrNull { it.item != null && !it.isWatched }
+
+	fun watchedCount(order: SagaOrder) = entries(order).count { it.isWatched }
+
+	val hero get() = items[saga.heroKey] ?: items.values.firstOrNull()
+}
+
+object SagaRepository {
+	suspend fun load(api: ApiClient): List<LoadedSaga> = withContext(Dispatchers.IO) {
+		runCatching {
+			val library = api.itemsApi.getItems(
+				includeItemTypes = setOf(BaseItemKind.MOVIE, BaseItemKind.SERIES),
+				recursive = true,
+				isMissing = false,
+				fields = ItemRepository.browseFields + ItemFields.ORIGINAL_TITLE,
+				enableUserData = true,
+				enableTotalRecordCount = false,
+			).content.items
+
+			// Normalized title → library items with that title
+			val byTitle = HashMap<String, MutableList<BaseItemDto>>()
+			for (item in library) {
+				listOfNotNull(item.originalTitle, item.name).map(::normalize).distinct().forEach { title ->
+					byTitle.getOrPut(title) { mutableListOf() }.add(item)
+				}
+			}
+
+			SagaCatalog.all.map { saga ->
+				val items = saga.titles.mapNotNull { title ->
+					val match = title.titles.map(::normalize).distinct()
+						.flatMap { byTitle[it].orEmpty() }
+						.firstOrNull { item -> (item.productionYear ?: title.year) in (title.year - 1)..(title.year + 1) }
+					match?.let { title.key to it }
+				}.toMap()
+				LoadedSaga(saga, items)
+			}
+		}.onFailure { Timber.w(it, "Unable to load sagas") }.getOrDefault(emptyList())
+	}
+
+	/** "X-Men : Le Commencement" → "xmenlecommencement" */
+	private fun normalize(value: String) = Normalizer.normalize(value, Normalizer.Form.NFD)
+		.replace(Regex("\\p{M}+"), "")
+		.lowercase()
+		.replace(Regex("[^a-z0-9]"), "")
+}
