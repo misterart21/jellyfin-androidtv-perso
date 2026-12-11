@@ -5,11 +5,13 @@ import kotlinx.coroutines.withContext
 import org.jellyfin.androidtv.data.repository.ItemRepository
 import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.itemsApi
+import org.jellyfin.sdk.api.client.extensions.tvShowsApi
 import org.jellyfin.sdk.model.api.BaseItemDto
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemFields
 import timber.log.Timber
 import java.text.Normalizer
+import java.util.UUID
 
 data class SagaEntry(val title: SagaTitle, val item: BaseItemDto?) {
 	val displayName get() = item?.name ?: title.titles.first()
@@ -32,7 +34,21 @@ data class LoadedSaga(val saga: Saga, val items: Map<String, BaseItemDto>) {
 }
 
 object SagaRepository {
-	suspend fun load(api: ApiClient): List<LoadedSaga> = withContext(Dispatchers.IO) {
+	/** Last loaded sagas, shown instantly while a fresh load runs */
+	@Volatile
+	var cached: List<LoadedSaga>? = null
+		private set
+
+	suspend fun load(api: ApiClient): List<LoadedSaga> = loadFromServer(api).also { if (it.isNotEmpty()) cached = it }
+
+	/** Next episode to watch of a series (its first one when not started) */
+	suspend fun nextEpisode(api: ApiClient, seriesId: UUID): BaseItemDto? = withContext(Dispatchers.IO) {
+		runCatching {
+			api.tvShowsApi.getNextUp(seriesId = seriesId, fields = ItemRepository.itemFields, limit = 1).content.items.firstOrNull()
+		}.onFailure { Timber.w(it, "Unable to get next episode") }.getOrNull()
+	}
+
+	private suspend fun loadFromServer(api: ApiClient): List<LoadedSaga> = withContext(Dispatchers.IO) {
 		runCatching {
 			val library = api.itemsApi.getItems(
 				includeItemTypes = setOf(BaseItemKind.MOVIE, BaseItemKind.SERIES),

@@ -726,4 +726,6 @@
     <string name="lbl_platforms">Streaming platforms</string>
     <string name="lbl_platform_discover">To discover</string>
     <string name="lbl_sagas">Sagas</string>
+    <string name="lbl_continue_sagas">Continue your sagas</string>
+    <string name="lbl_saga_button">Saga %1$s</string>
 </resources>

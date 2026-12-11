@@ -42,6 +42,8 @@ import org.jellyfin.androidtv.data.repository.SeerrRepository
 import org.jellyfin.androidtv.data.repository.SeerrStatus
 import org.jellyfin.androidtv.data.repository.TrendingEntry
 import org.jellyfin.androidtv.data.repository.TonightRepository
+import org.jellyfin.androidtv.data.saga.SagaPrefs
+import org.jellyfin.androidtv.data.saga.SagaRepository
 import org.jellyfin.androidtv.data.repository.TrendingRepository
 import org.jellyfin.androidtv.data.repository.UserViewsRepository
 import org.jellyfin.androidtv.data.service.BackgroundService
@@ -141,8 +143,11 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 			if (trending.missing.isNotEmpty()) rows.add(0, HomeFragmentTrendingMissingRow(trending.missing))
 			if (trending.inLibrary.isNotEmpty()) rows.add(0, HomeFragmentTrendingRow(trending.inLibrary))
 
-			// "Tonight" suggestions, shown at the very top
-			TonightRepository.getTonight(api)?.let { rows.add(0, HomeFragmentTonightRow(it)) }
+			// "Tonight" suggestions, shown at the very top, then the sagas in progress
+			val tonight = TonightRepository.getTonight(api)
+			tonight?.let { rows.add(0, HomeFragmentTonightRow(it)) }
+			val sagaNext = SagaPrefs.inProgress(requireContext(), SagaRepository.load(api))
+			if (sagaNext.isNotEmpty()) rows.add(if (tonight != null) 1 else 0, HomeFragmentSagaRow(sagaNext))
 
 			// Streaming platforms, at the bottom
 			val platforms = PlatformRepository.getPlatforms(api)

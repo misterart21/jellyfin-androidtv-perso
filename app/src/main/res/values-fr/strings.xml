@@ -737,4 +737,6 @@
     <string name="lbl_platforms">Plateformes</string>
     <string name="lbl_platform_discover">À découvrir</string>
     <string name="lbl_sagas">Sagas</string>
+    <string name="lbl_continue_sagas">Continuer tes sagas</string>
+    <string name="lbl_saga_button">Saga %1$s</string>
 </resources>

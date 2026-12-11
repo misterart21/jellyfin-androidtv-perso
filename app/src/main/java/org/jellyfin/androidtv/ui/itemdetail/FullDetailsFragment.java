@@ -34,6 +34,8 @@ import androidx.leanback.widget.Row;
 import androidx.leanback.widget.RowPresenter;
 import androidx.lifecycle.Lifecycle;
 
+import org.jellyfin.androidtv.data.saga.Saga;
+import org.jellyfin.androidtv.data.saga.SagaCatalog;
 import org.jellyfin.androidtv.R;
 import org.jellyfin.androidtv.auth.repository.UserRepository;
 import org.jellyfin.androidtv.constant.CustomMessage;
@@ -868,6 +870,18 @@ public class FullDetailsFragment extends Fragment implements RecordingIndicatorV
             });
 
             mDetailsOverviewRow.addAction(trailerButton);
+        }
+
+        boolean sagaCandidate = mBaseItem.getType() == BaseItemKind.MOVIE || mBaseItem.getType() == BaseItemKind.SERIES;
+        Saga saga = !sagaCandidate ? null : SagaCatalog.INSTANCE.findFor(mBaseItem.getName(), mBaseItem.getOriginalTitle(), mBaseItem.getProductionYear());
+        if (saga != null) {
+            TextUnderButton sagaButton = TextUnderButton.create(requireContext(), R.drawable.ic_guide, buttonSize, 0, getString(R.string.lbl_saga_button, saga.getName()), new View.OnClickListener() {
+                @Override
+                public void onClick(View v) {
+                    navigationRepository.getValue().navigate(Destinations.INSTANCE.saga(saga.getId()));
+                }
+            });
+            mDetailsOverviewRow.addAction(sagaButton);
         }
 
         if (mProgramInfo != null && Utils.canManageRecordings(KoinJavaComponent.<UserRepository>get(UserRepository.class).getCurrentUser().getValue())) {

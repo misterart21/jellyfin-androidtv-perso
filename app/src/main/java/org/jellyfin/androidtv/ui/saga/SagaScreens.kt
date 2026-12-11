@@ -5,6 +5,17 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.ImageView
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.PathEffect
+import org.jellyfin.androidtv.data.saga.SagaPrefs
+import org.jellyfin.androidtv.ui.base.CircularProgressIndicator
+import org.jellyfin.androidtv.util.PlaybackHelper
+import org.jellyfin.sdk.model.api.BaseItemKind
 import android.widget.Toast
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -88,7 +99,6 @@ private val CardColor = Color(0xFF222838)
 private val Watched = Color(0xFF5FE0A0)
 private val NextColor = Color(0xFFFFCF5A)
 
-private const val PREFS = "sagas"
 
 // Fragments
 
@@ -110,14 +120,14 @@ class SagaFragment : Fragment() {
 
 // Helpers
 
-private fun Context.selectedOrderId(sagaId: String) =
-	getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("order_$sagaId", null)
+private fun LoadedSaga.currentOrder(context: Context) = SagaPrefs.currentOrder(context, this)
 
-private fun Context.saveOrderId(sagaId: String, orderId: String) =
-	getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("order_$sagaId", orderId).apply()
+private fun Context.saveOrderId(sagaId: String, orderId: String) = SagaPrefs.saveOrderId(this, sagaId, orderId)
 
-private fun LoadedSaga.currentOrder(context: Context) =
-	saga.orders.firstOrNull { it.id == context.selectedOrderId(saga.id) } ?: saga.orders.first()
+private fun BaseItemDto.episodeLabel() = listOfNotNull(
+	parentIndexNumber?.let { "S$it" },
+	indexNumber?.let { "É$it" },
+).joinToString(" ").ifEmpty { null }
 
 private fun BaseItemDto.backdropUrl(api: ApiClient) = itemBackdropImages.firstOrNull()?.getUrl(api, maxWidth = 1920)
 private fun BaseItemDto.logoUrl(api: ApiClient) = itemImages[ImageType.LOGO]?.getUrl(api, maxWidth = 800)
@@ -144,7 +154,7 @@ fun SagasScreen() {
 	val api = koinInject<ApiClient>()
 	val navigationRepository = koinInject<NavigationRepository>()
 	val context = LocalContext.current
-	var sagas by remember { mutableStateOf<List<LoadedSaga>?>(null) }
+	var sagas by remember { mutableStateOf(SagaRepository.cached?.filter { it.items.size >= SagaCatalog.MIN_OWNED }) }
 	val firstFocus = remember { FocusRequester() }
 
 	LaunchedEffect(Unit) {
@@ -222,6 +232,8 @@ private sealed interface TrackItem {
 	data class Title(val entry: SagaEntry) : TrackItem
 }
 
+private fun BaseItemDto.isWatchedSeries() = userData?.played == true
+
 private fun formatRuntime(ticks: Long?): String? {
 	val minutes = (ticks ?: return null) / 600_000_000L
 	if (minutes <= 0) return null
@@ -242,16 +254,25 @@ fun SagaScreen(sagaId: String) {
 	val api = koinInject<ApiClient>()
 	val navigationRepository = koinInject<NavigationRepository>()
 	val context = LocalContext.current
-	var loaded by remember { mutableStateOf<LoadedSaga?>(null) }
+	val playbackHelper = koinInject<PlaybackHelper>()
+	var loaded by remember { mutableStateOf(SagaRepository.cached?.firstOrNull { it.saga.id == sagaId }) }
 	var orderId by remember { mutableStateOf<String?>(null) }
 
+	// Show the last known state at once, then refresh (watched status changes after playback)
 	LaunchedEffect(sagaId) {
-		loaded = SagaRepository.load(api).firstOrNull { it.saga.id == sagaId }
+		SagaRepository.load(api).firstOrNull { it.saga.id == sagaId }?.let { loaded = it }
 	}
 
 	val saga = loaded
 	if (saga == null) {
-		Box(Modifier.fillMaxSize().background(Background))
+		Column(
+			modifier = Modifier.fillMaxSize().background(Background),
+			verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+			horizontalAlignment = Alignment.CenterHorizontally,
+		) {
+			CircularProgressIndicator(color = Color.White, modifier = Modifier.size(36.dp))
+			Text(SagaCatalog.byId(sagaId)?.name ?: "Saga", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color.White)
+		}
 		return
 	}
 
@@ -286,6 +307,26 @@ fun SagaScreen(sagaId: String) {
 		}
 	}
 
+	// Next episode of the series shown, by title key
+	val episodes = remember { mutableStateMapOf<String, BaseItemDto?>() }
+	LaunchedEffect(shownItem?.id) {
+		val item = shownItem ?: return@LaunchedEffect
+		val key = shown?.title?.key ?: return@LaunchedEffect
+		if (item.type == BaseItemKind.SERIES && !item.isWatchedSeries() && !episodes.containsKey(key)) {
+			episodes[key] = SagaRepository.nextEpisode(api, item.id)
+		}
+	}
+
+	fun play(entry: SagaEntry) {
+		val item = entry.item ?: return
+		scope.launch {
+			val target = if (item.type == BaseItemKind.SERIES) {
+				(episodes[entry.title.key] ?: SagaRepository.nextEpisode(api, item.id))?.id ?: item.id
+			} else item.id
+			playbackHelper.retrieveAndPlay(target, false, context)
+		}
+	}
+
 	fun requestMissing(entry: SagaEntry) {
 		scope.launch {
 			val key = entry.title.key
@@ -305,10 +346,16 @@ fun SagaScreen(sagaId: String) {
 
 	Box(Modifier.fillMaxSize().background(Background)) {
 		// Full screen background of the selected title
-		backdropItem?.backdropUrl(api)?.let { url ->
-			key(url) {
-				AsyncImage(url = url, scaleType = ImageView.ScaleType.CENTER_CROP, modifier = Modifier.fillMaxSize())
-			}
+		// Wait until the selection settles, then fade to the new background
+		val targetBackdrop = backdropItem?.backdropUrl(api)
+		var backdrop by remember { mutableStateOf(targetBackdrop) }
+		LaunchedEffect(targetBackdrop) {
+			delay(280)
+			backdrop = targetBackdrop
+		}
+		Crossfade(targetState = backdrop, animationSpec = tween(600), label = "backdrop") { url ->
+			if (url != null) AsyncImage(url = url, scaleType = ImageView.ScaleType.CENTER_CROP, modifier = Modifier.fillMaxSize())
+			else Box(Modifier.fillMaxSize())
 		}
 		Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF50B0E14), 0.45f to Color(0x990B0E14), 1f to Color(0x1A0B0E14))))
 		Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x660B0E14), 0.45f to Color.Transparent, 0.72f to Color(0xE60B0E14), 1f to Background)))
@@ -373,6 +420,21 @@ fun SagaScreen(sagaId: String) {
 					if (shown.item == null && SeerrRepository.isEnabled && seerrStatus == null) {
 						Text("Appuie sur OK pour le demander sur Seerr", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NextColor)
 					}
+					val episode = episodes[shown.title.key]
+					if (shownItem != null && episode != null) {
+						Text(
+							listOfNotNull(episode.episodeLabel(), episode.name).joinToString(" · "),
+							fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+						)
+					}
+					if (shownItem != null) {
+						val action = when {
+							shownItem.type == BaseItemKind.SERIES && episode != null -> "OK : lancer ${episode.episodeLabel() ?: "l'épisode"}"
+							(shownItem.userData?.playbackPositionTicks ?: 0L) > 0L -> "OK : reprendre"
+							else -> "OK : lancer"
+						}
+						Text("$action  ·  appui long : fiche", fontSize = 12.sp, color = Muted)
+					}
 					shownItem?.overview?.let {
 						Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = Color(0xFFD5DAE4), maxLines = 3, overflow = TextOverflow.Ellipsis)
 					}
@@ -401,11 +463,8 @@ fun SagaScreen(sagaId: String) {
 								era = entry.title.era?.takeIf { order.showEras } ?: entry.title.upcoming ?: (entry.item?.productionYear ?: entry.title.year).toString(),
 								modifier = if (index == nextIndex) Modifier.focusRequester(nextFocus) else Modifier,
 								onFocused = { focusedEntry = entry },
-								onClick = {
-									val item = entry.item
-									if (item != null) navigationRepository.navigate(Destinations.itemDetails(item.id))
-									else requestMissing(entry)
-								},
+								onClick = { if (entry.item != null) play(entry) else requestMissing(entry) },
+								onLongClick = { entry.item?.let { navigationRepository.navigate(Destinations.itemDetails(it.id)) } },
 							)
 						}
 					}
@@ -431,13 +490,19 @@ private fun ChapterMarker(chapter: TrackItem.Chapter) {
 		)
 		Box(Modifier.width(1.dp).height(96.dp).background(if (chapter.faded) Color(0x335D6578) else Color(0x66FFCF5A)))
 		Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
-			Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0x553A4258)))
+			Canvas(Modifier.fillMaxWidth().height(2.dp)) {
+				drawLine(
+					Color(0x553A4258), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), size.height,
+					pathEffect = if (chapter.faded) PathEffect.dashPathEffect(floatArrayOf(8f, 6f)) else null,
+				)
+			}
 			Box(Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)).background(if (chapter.faded) Muted else NextColor))
 		}
 		Text(" ", fontSize = 11.sp)
 	}
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TimelineCard(
 	entry: SagaEntry,
@@ -449,6 +514,7 @@ private fun TimelineCard(
 	modifier: Modifier,
 	onFocused: () -> Unit,
 	onClick: () -> Unit,
+	onLongClick: () -> Unit,
 ) {
 	var focused by remember { mutableStateOf(false) }
 	val scale by animateFloatAsState(if (focused) 1.14f else 1f, label = "scale")
@@ -467,7 +533,7 @@ private fun TimelineCard(
 				focused = it.isFocused
 				if (it.isFocused) onFocused()
 			}
-			.clickable(onClick = onClick),
+			.combinedClickable(onClick = onClick, onLongClick = onLongClick),
 		verticalArrangement = Arrangement.spacedBy(8.dp),
 	) {
 		Box(
@@ -512,7 +578,22 @@ private fun TimelineCard(
 
 		// Timeline segment: lit once watched
 		Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.Center) {
-			Box(Modifier.fillMaxWidth().height(2.dp).background(if (lineLit) Color(0xCCFFFFFF) else Color(0x553A4258)))
+			val lineColor = if (lineLit) Color(0xCCFFFFFF) else Color(0x553A4258)
+			Canvas(Modifier.fillMaxSize()) {
+				val y = size.height / 2
+				val stroke = 2.dp.toPx()
+				if (entry.title.splits) {
+					// The timeline forks in two here
+					drawLine(lineColor, Offset(0f, y), Offset(size.width / 2, y), stroke)
+					drawLine(Color(0x88FFFFFF), Offset(size.width / 2, y), Offset(size.width, 2f), stroke)
+					drawLine(Color(0x553A4258), Offset(size.width / 2, y), Offset(size.width, size.height - 2f), stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))
+				} else {
+					drawLine(
+						lineColor, Offset(0f, y), Offset(size.width, y), stroke,
+						pathEffect = if (faded) PathEffect.dashPathEffect(floatArrayOf(8f, 6f)) else null,
+					)
+				}
+			}
 			Box(
 				Modifier
 					.size(if (isNext || focused) 14.dp else 9.dp)

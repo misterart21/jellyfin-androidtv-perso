@@ -1,5 +1,7 @@
 package org.jellyfin.androidtv.data.saga
 
+import kotlin.math.abs
+
 /**
  * One film or series of a saga. It is found in the library by one of its [titles]
  * (original or French; punctuation and accents ignored) and its [year] (± 1).
@@ -16,6 +18,8 @@ data class SagaTitle(
 	val faded: Boolean = false,
 	/** Announced but not released yet: its expected release, e.g. "Mai 2027" */
 	val upcoming: String? = null,
+	/** The timeline splits in two after this title (drawn as a fork) */
+	val splits: Boolean = false,
 )
 
 data class SagaOrder(
@@ -47,7 +51,8 @@ private fun t(
 	group: String? = null,
 	faded: Boolean = false,
 	upcoming: String? = null,
-) = SagaTitle(key, titles.toList(), year, era, group, faded, upcoming)
+	splits: Boolean = false,
+) = SagaTitle(key, titles.toList(), year, era, group, faded, upcoming, splits)
 
 private fun release(keys: String) = SagaOrder("release", "Sortie", "L'ordre de sortie. Le plus simple pour une première fois.", keys.split(" "))
 
@@ -75,7 +80,7 @@ object SagaCatalog {
 			t("origins", 2009, "X-Men Origins: Wolverine", era = "1845 – 1979", group = BEFORE_SPLIT),
 			t("first", 2011, "X-Men: First Class", "X-Men : Le Commencement", era = "1962", group = BEFORE_SPLIT),
 			t("wolverine", 2013, "The Wolverine", "Wolverine : Le Combat de l'immortel", era = "Années 2000", group = ORIGINAL_LINE, faded = true),
-			t("dofp", 2014, "X-Men: Days of Future Past", era = "1973 ↔ 2023", group = BEFORE_SPLIT),
+			t("dofp", 2014, "X-Men: Days of Future Past", era = "1973 ↔ 2023", group = BEFORE_SPLIT, splits = true),
 			t("deadpool", 2016, "Deadpool", era = "Années 2010", group = NEW_LINE),
 			t("apocalypse", 2016, "X-Men: Apocalypse", era = "1983", group = NEW_LINE),
 			t("logan", 2017, "Logan", era = "2029", group = NEW_LINE),
@@ -317,4 +322,17 @@ object SagaCatalog {
 	)
 
 	val all = listOf(xMen, starWars, marvel, alien, middleEarth, wizardingWorld, conjuring, fastFurious, monsterverse)
+
+	fun byId(id: String) = all.firstOrNull { it.id == id }
+
+	/** The saga a film or series belongs to, from its titles and year */
+	fun findFor(name: String?, originalTitle: String?, year: Int?): Saga? {
+		val names = listOfNotNull(name, originalTitle).map(SagaRepository::normalize).filter { it.isNotEmpty() }.toSet()
+		if (names.isEmpty()) return null
+		return all.firstOrNull { saga ->
+			saga.titles.any { title ->
+				(year == null || abs(year - title.year) <= 1) && title.titles.any { SagaRepository.normalize(it) in names }
+			}
+		}
+	}
 }
