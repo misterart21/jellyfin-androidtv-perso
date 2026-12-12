@@ -30,6 +30,8 @@ data class SagaOrder(
 	/** One row per [SagaTitle.group] instead of a single row */
 	val grouped: Boolean = false,
 	val showEras: Boolean = false,
+	/** Chapters of ungrouped orders: title key → name of the chapter it starts */
+	val chapters: Map<String, String> = emptyMap(),
 )
 
 data class Saga(
@@ -54,7 +56,8 @@ private fun t(
 	splits: Boolean = false,
 ) = SagaTitle(key, titles.toList(), year, era, group, faded, upcoming, splits)
 
-private fun release(keys: String) = SagaOrder("release", "Sortie", "L'ordre de sortie. Le plus simple pour une première fois.", keys.split(" "))
+private fun release(keys: String, chapters: Map<String, String> = emptyMap()) =
+	SagaOrder("release", "Sortie", "L'ordre de sortie. Le plus simple pour une première fois.", keys.split(" "), chapters = chapters)
 
 private fun story(keys: String, description: String = "L'ordre des événements de l'histoire.") =
 	SagaOrder("story", "Histoire", description, keys.split(" "), grouped = true, showEras = true)
@@ -131,7 +134,10 @@ object SagaCatalog {
 			t("starfighter", 2027, "Star Wars: Starfighter", group = "Après la saga Skywalker", upcoming = "Mai 2027"),
 		),
 		orders = listOf(
-			release("ep4 ep5 ep6 ep1 ep2 clonewars ep3 rebels ep7 rogueone ep8 solo mando ep9 badbatch bobafett obiwan andor ahsoka acolyte skeleton maul mandogrogu starfighter"),
+			release(
+				"ep4 ep5 ep6 ep1 ep2 clonewars ep3 rebels ep7 rogueone ep8 solo mando ep9 badbatch bobafett obiwan andor ahsoka acolyte skeleton maul mandogrogu starfighter",
+				mapOf("ep4" to "Trilogie originale", "ep1" to "Prélogie", "ep7" to "Ère Disney"),
+			),
 			story("acolyte ep1 ep2 clonewars ep3 badbatch maul solo obiwan andor rebels rogueone ep4 ep5 ep6 mando bobafett skeleton mandogrogu ahsoka ep7 ep8 ep9 starfighter"),
 			SagaOrder("machete", "Machete", "L'ordre fan le plus connu : la prélogie devient un grand flashback avant le dénouement, sans l'épisode I.",
 				"ep4 ep5 ep2 ep3 ep6 ep7 ep8 ep9".split(" ")),
@@ -188,6 +194,10 @@ object SagaCatalog {
 		orders = listOf(
 			release(
 				"ironman hulk ironman2 thor firstavenger avengers ironman3 darkworld wintersoldier guardians ultron antman civilwar strange guardians2 homecoming ragnarok blackpanther infinitywar antwasp captainmarvel endgame farfromhome blackwidow shangchi eternals nowayhome multiverse loveandthunder wakandaforever quantumania guardians3 marvels deadpoolwolverine bravenewworld thunderbolts fantasticfour brandnewday doomsday secretwars xmen2028",
+				mapOf(
+					"ironman" to "Phase 1", "ironman3" to "Phase 2", "civilwar" to "Phase 3",
+					"blackwidow" to "Phase 4", "quantumania" to "Phase 5", "fantasticfour" to "Phase 6",
+				),
 			),
 			story(
 				"firstavenger captainmarvel ironman ironman2 hulk thor avengers ironman3 darkworld wintersoldier guardians guardians2 ultron antman civilwar blackwidow blackpanther homecoming strange ragnarok antwasp infinitywar endgame farfromhome shangchi eternals nowayhome multiverse loveandthunder wakandaforever quantumania guardians3 marvels bravenewworld thunderbolts brandnewday deadpoolwolverine fantasticfour doomsday secretwars xmen2028",

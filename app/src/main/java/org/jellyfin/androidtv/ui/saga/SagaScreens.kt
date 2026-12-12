@@ -364,8 +364,8 @@ private fun SagaTile(
 
 // One saga: a cinematic timeline
 
-/** A title on the timeline, with the chapter it starts if any */
-private data class TrackItem(val entry: SagaEntry, val chapter: String?, val chapterFaded: Boolean)
+/** A title on the timeline, with the chapter it starts and its date when it changes */
+private data class TrackItem(val entry: SagaEntry, val chapter: String?, val chapterFaded: Boolean, val time: String?)
 
 private fun BaseItemDto.isWatchedSeries() = userData?.played == true
 
@@ -425,11 +425,24 @@ fun SagaScreen(sagaId: String) {
 	// Titles, each chapter named above its first title
 	val track = remember(order.id, saga) {
 		var lastGroup: String? = null
+		var lastTime: String? = null
 		entries.mapIndexed { index, entry ->
 			val group = entry.title.group
-			val starts = order.grouped && group != null && (index == 0 || group != lastGroup)
+			val chapter = if (order.grouped) {
+				group.takeIf { group != null && (index == 0 || group != lastGroup) }
+			} else {
+				order.chapters[entry.title.key]
+			}
 			lastGroup = group
-			TrackItem(entry, group.takeIf { starts }, entry.title.faded)
+			// The date is only written when it changes, like the scale of a real timeline
+			val time = when {
+				entry.title.upcoming != null -> entry.title.upcoming
+				order.showEras -> entry.title.era
+				else -> (entry.item?.productionYear ?: entry.title.year).toString()
+			}
+			val shownTime = time.takeIf { it != null && (it != lastTime || chapter != null) }
+			if (time != null) lastTime = time
+			TrackItem(entry, chapter, entry.title.faded && order.grouped, shownTime)
 		}
 	}
 
@@ -604,13 +617,12 @@ fun SagaScreen(sagaId: String) {
 					TimelineCard(
 						entry = entry,
 						chapter = item.chapter,
-						chapterFaded = item.chapterFaded && order.grouped,
+						chapterFaded = item.chapterFaded,
 						posterUrl = entry.item?.posterUrl(api),
 						missingPosterUrl = missingPosters[entry.title.key],
 						isNext = entry == next,
 						faded = entry.title.faded && order.grouped,
-						lineLit = entry.isWatched,
-						era = entry.title.era?.takeIf { order.showEras } ?: entry.title.upcoming ?: (entry.item?.productionYear ?: entry.title.year).toString(),
+						time = item.time,
 						modifier = if (index == nextIndex) Modifier.focusRequester(nextFocus) else Modifier,
 						onFocused = { focusedEntry = entry },
 						onClick = { if (entry.item != null) play(entry) else requestMissing(entry) },
@@ -653,8 +665,7 @@ private fun TimelineCard(
 	missingPosterUrl: String?,
 	isNext: Boolean,
 	faded: Boolean,
-	lineLit: Boolean,
-	era: String,
+	time: String?,
 	modifier: Modifier,
 	onFocused: () -> Unit,
 	onClick: () -> Unit,
@@ -664,11 +675,13 @@ private fun TimelineCard(
 	val scale by animateFloatAsState(if (focused) 1.14f else 1f, label = "scale")
 	val shape = RoundedCornerShape(8.dp)
 	val missing = entry.item == null
+	val watched = entry.isWatched
 	val borderColor = when {
 		focused -> Color.White
 		isNext -> NextColor
 		else -> Color.Transparent
 	}
+	val chapterColor = if (chapterFaded) Muted else NextColor
 
 	Column(
 		modifier = modifier
@@ -688,11 +701,8 @@ private fun TimelineCard(
 					horizontalArrangement = Arrangement.spacedBy(8.dp),
 					verticalAlignment = Alignment.CenterVertically,
 				) {
-					Box(Modifier.size(width = 3.dp, height = 12.dp).background(if (chapterFaded) Muted else NextColor))
-					Text(
-						chapter.uppercase(), fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold, maxLines = 1,
-						color = if (chapterFaded) Muted else NextColor,
-					)
+					Box(Modifier.size(width = 3.dp, height = 12.dp).background(chapterColor))
+					Text(chapter.uppercase(), fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold, maxLines = 1, color = chapterColor)
 				}
 			}
 		}
@@ -705,7 +715,6 @@ private fun TimelineCard(
 					scaleX = scale
 					scaleY = scale
 					transformOrigin = TransformOrigin(0.5f, 1f)
-					alpha = if (faded && !focused) 0.45f else 1f
 				}
 				.clip(shape)
 				.background(CardColor)
@@ -713,10 +722,12 @@ private fun TimelineCard(
 			contentAlignment = Alignment.Center,
 		) {
 			val image = posterUrl ?: missingPosterUrl
-			if (image != null) {
-				AsyncImage(url = image, scaleType = ImageView.ScaleType.CENTER_CROP, modifier = Modifier.fillMaxSize())
-			} else {
-				Text(entry.displayName, fontSize = 11.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp))
+			Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (focused) 1f else if (faded) 0.4f else if (watched) 0.6f else 1f }) {
+				if (image != null) {
+					AsyncImage(url = image, scaleType = ImageView.ScaleType.CENTER_CROP, modifier = Modifier.fillMaxSize())
+				} else {
+					Text(entry.displayName, fontSize = 11.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(8.dp))
+				}
 			}
 
 			if (missing) {
@@ -728,64 +739,45 @@ private fun TimelineCard(
 					color = if (entry.title.upcoming != null) NextColor else Color(0xFFC4CAD8),
 					modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
 				)
+			} else if (watched) {
+				Box(
+					Modifier.align(Alignment.BottomEnd).padding(6.dp).size(18.dp).clip(RoundedCornerShape(9.dp)).background(Watched),
+					contentAlignment = Alignment.Center,
+				) { Text("✓", fontSize = 10.sp, fontWeight = FontWeight.Black, color = Background) }
 			}
 		}
 
-		// Timeline: one continuous line, lit once watched
-		Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(24.dp), contentAlignment = Alignment.Center) {
-			val lineColor = if (lineLit) Color(0xCCFFFFFF) else Color(0x553A4258)
-			Canvas(Modifier.fillMaxSize()) {
-				val y = size.height / 2
-				val stroke = 2.dp.toPx()
-				if (entry.title.splits) {
-					// The timeline forks in two here
-					drawLine(lineColor, Offset(0f, y), Offset(size.width / 2, y), stroke)
-					drawLine(Color(0x88FFFFFF), Offset(size.width / 2, y), Offset(size.width, 2f), stroke)
-					drawLine(Color(0x553A4258), Offset(size.width / 2, y), Offset(size.width, size.height - 2f), stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))
-				} else {
-					drawLine(
-						lineColor, Offset(0f, y), Offset(size.width, y), stroke,
-						pathEffect = if (faded) PathEffect.dashPathEffect(floatArrayOf(8f, 6f)) else null,
-					)
-				}
-				// Start of a chapter
-				if (chapter != null) {
-					drawLine(if (chapterFaded) Muted else NextColor, Offset(1f, y - 7.dp.toPx()), Offset(1f, y + 7.dp.toPx()), 2.dp.toPx())
-				}
+		// What comes next
+		Box(Modifier.fillMaxWidth().height(22.dp), contentAlignment = Alignment.BottomCenter) {
+			if (isNext) Text("▲ SUITE", fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold, color = NextColor)
+		}
+
+		// Time scale: one continuous line, a tick each time the date changes
+		Canvas(Modifier.fillMaxWidth().padding(top = 6.dp).height(14.dp)) {
+			val y = size.height / 2
+			val stroke = 2.dp.toPx()
+			val lineColor = Color(0x664D566C)
+			if (entry.title.splits) {
+				// The timeline forks in two here
+				drawLine(lineColor, Offset(0f, y), Offset(size.width / 2, y), stroke)
+				drawLine(Color(0xAAFFFFFF), Offset(size.width / 2, y), Offset(size.width, 1f), stroke)
+				drawLine(lineColor, Offset(size.width / 2, y), Offset(size.width, size.height - 1f), stroke, pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f)))
+			} else {
+				drawLine(lineColor, Offset(0f, y), Offset(size.width, y), stroke, pathEffect = if (faded) PathEffect.dashPathEffect(floatArrayOf(8f, 6f)) else null)
 			}
-			val dotSize = when {
-				isNext || focused -> 14.dp
-				entry.isWatched -> 14.dp
-				else -> 9.dp
+			if (chapter != null) {
+				drawLine(chapterColor, Offset(1f, 0f), Offset(1f, size.height), 2.dp.toPx())
 			}
-			Box(
-				Modifier
-					.size(dotSize)
-					.clip(RoundedCornerShape(7.dp))
-					.background(
-						when {
-							isNext -> NextColor
-							entry.isWatched -> Watched
-							missing -> Color(0xFF3A4258)
-							else -> Color(0xFF8D95A9)
-						}
-					),
-				contentAlignment = Alignment.Center,
-			) {
-				if (entry.isWatched && !isNext) Text("✓", fontSize = 9.sp, fontWeight = FontWeight.Black, color = Background)
+			if (time != null) {
+				val x = size.width / 2
+				drawLine(if (focused || isNext) Color.White else Color(0xFF8D95A9), Offset(x, y - 5.dp.toPx()), Offset(x, y + 5.dp.toPx()), 2.dp.toPx())
 			}
 		}
 		Text(
-			if (isNext) "SUITE" else era,
+			time ?: "",
 			fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-			fontWeight = if (isNext) FontWeight.Bold else FontWeight.Normal,
-			letterSpacing = if (isNext) 1.5.sp else 0.sp,
-			color = when {
-				isNext -> NextColor
-				focused -> Color.White
-				else -> Muted
-			},
-			modifier = Modifier.fillMaxWidth().padding(top = 6.dp), textAlign = TextAlign.Center,
+			color = if (focused || isNext) Color.White else Muted,
+			modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center,
 		)
 	}
 }
