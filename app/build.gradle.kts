@@ -99,6 +99,23 @@ android {
 
 			buildConfigField("boolean", "DEVELOPMENT", (defaultConfig.versionCode!! < 100).toString())
 		}
+
+		// Version to give to other people: no Seerr address or key inside
+		create("partage") {
+			initWith(getByName("debug"))
+			matchingFallbacks += listOf("debug")
+			isDebuggable = false
+			applicationIdSuffix = ".perso"
+
+			resValue("string", "app_id", namespace + applicationIdSuffix)
+			resValue("string", "app_search_suggest_authority", "${namespace + applicationIdSuffix}.content")
+			resValue("string", "app_search_suggest_intent_data", "content://${namespace + applicationIdSuffix}.content/intent")
+			resValue("string", "app_name", "Jellyfin+")
+
+			buildConfigField("String", "SEERR_URL", "\"\"")
+			buildConfigField("String", "SEERR_API_KEY", "\"\"")
+			buildConfigField("boolean", "DEVELOPMENT", "false")
+		}
 	}
 
 	lint {

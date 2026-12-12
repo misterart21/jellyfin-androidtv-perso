@@ -332,7 +332,7 @@ fun SagaScreen(sagaId: String) {
 			val key = entry.title.key
 			val found = if (seerr.containsKey(key)) seerr[key] else SagaSeerr.find(entry.title).also { seerr[key] = it }
 			if (found == null) {
-				val message = if (SeerrRepository.isEnabled) "Introuvable sur Seerr" else context.getString(R.string.msg_seerr_not_configured)
+				val message = if (SeerrRepository.isEnabled) "Introuvable sur Seerr" else "Pas dans la bibliothèque"
 				Toast.makeText(context, message, Toast.LENGTH_LONG).show()
 			} else {
 				SeerrRequestDialog.show(context, found, null) { seerr[key] = it }

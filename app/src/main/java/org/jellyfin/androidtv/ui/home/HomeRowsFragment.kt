@@ -140,7 +140,7 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 
 			// Trending right now (TMDB): what is in the library first, then what is missing
 			val trending = TrendingRepository.getTrending(api)
-			if (trending.missing.isNotEmpty()) rows.add(0, HomeFragmentTrendingMissingRow(trending.missing))
+			if (trending.missing.isNotEmpty() && SeerrRepository.isEnabled) rows.add(0, HomeFragmentTrendingMissingRow(trending.missing))
 			if (trending.inLibrary.isNotEmpty()) rows.add(0, HomeFragmentTrendingRow(trending.inLibrary))
 
 			// "Tonight" suggestions, shown at the very top, then the sagas in progress
