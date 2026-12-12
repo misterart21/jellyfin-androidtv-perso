@@ -297,11 +297,12 @@ fun SagasScreen() {
 		}
 	}
 
-	// Back from a saga the screen is not ready at once: retry until a tile has the focus
+	// Android first puts the focus on the first tile: move it to the saga to come back on
 	LaunchedEffect(Unit) {
+		val target = (loaded.firstOrNull { it.saga.id == lastSagaId } ?: loaded.first()).saga.id
 		repeat(20) {
 			delay(100)
-			if (tileFocused) return@LaunchedEffect
+			if (tileFocused && focusedId == target) return@LaunchedEffect
 			runCatching { firstFocus.requestFocus() }
 		}
 	}
@@ -669,7 +670,7 @@ fun SagaScreen(sagaId: String) {
 		listState.scrollToItem((nextIndex - 1).coerceAtLeast(0))
 		repeat(20) {
 			delay(100)
-			if (focusedEntry != null) return@LaunchedEffect
+			if (focusedEntry != null && focusedEntry == (next ?: entries.firstOrNull())) return@LaunchedEffect
 			runCatching { nextFocus.requestFocus() }
 		}
 	}
