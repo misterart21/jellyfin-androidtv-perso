@@ -86,6 +86,9 @@ android {
 		}
 
 		debug {
+			// Personal version: not debuggable, so Android optimizes it (starts about twice as fast)
+			isDebuggable = false
+
 			// Use different application id to run release and debug at the same time
 			applicationIdSuffix = ".debug"
 
