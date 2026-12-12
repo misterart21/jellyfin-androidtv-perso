@@ -154,74 +154,202 @@ fun SagasScreen() {
 	val api = koinInject<ApiClient>()
 	val navigationRepository = koinInject<NavigationRepository>()
 	val context = LocalContext.current
-	var sagas by remember { mutableStateOf(SagaRepository.cached?.filter { it.items.size >= SagaCatalog.MIN_OWNED }) }
+	var sagas by remember { mutableStateOf(SagaRepository.cached?.let { sortSagas(context, it) }) }
+	var focusedId by remember { mutableStateOf<String?>(null) }
 	val firstFocus = remember { FocusRequester() }
 
 	LaunchedEffect(Unit) {
-		sagas = SagaRepository.load(api).filter { it.items.size >= SagaCatalog.MIN_OWNED }
+		sagas = sortSagas(context, SagaRepository.load(api))
 	}
 
-	Column(
-		modifier = Modifier.fillMaxSize().background(Background).padding(horizontal = 48.dp, vertical = 32.dp),
-		verticalArrangement = Arrangement.spacedBy(20.dp),
-	) {
-		Text("Sagas", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
+	val loaded = sagas
+	if (loaded.isNullOrEmpty()) {
+		Column(
+			modifier = Modifier.fillMaxSize().background(Background),
+			verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+			horizontalAlignment = Alignment.CenterHorizontally,
+		) {
+			if (loaded == null) CircularProgressIndicator(color = Color.White, modifier = Modifier.size(36.dp))
+			Text(if (loaded == null) "Sagas" else "Aucune saga trouvée dans ta bibliothèque.", fontSize = 20.sp, color = Color.White)
+		}
+		return
+	}
 
-		val loaded = sagas
-		when {
-			loaded == null -> Text("Chargement…", color = Muted)
-			loaded.isEmpty() -> Text("Aucune saga trouvée dans ta bibliothèque.", color = Muted)
-			else -> LazyRow(horizontalArrangement = Arrangement.spacedBy(20.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
-				items(loaded) { saga ->
-					val order = saga.currentOrder(context)
-					val total = saga.releasedCount(order)
-					val watched = saga.watchedCount(order)
-					val next = saga.next(order)
-					var focused by remember { mutableStateOf(false) }
+	val focused = loaded.firstOrNull { it.saga.id == focusedId } ?: loaded.first()
+	val order = focused.currentOrder(context)
+	val total = focused.releasedCount(order)
+	val watched = focused.watchedCount(order)
+	val next = focused.next(order)
+	val years = focused.saga.titles.map { it.year }
+	val upcoming = focused.saga.titles.filter { it.upcoming != null }.minByOrNull { it.year }
 
-					Column(
-						modifier = Modifier
-							.width(300.dp)
-							.then(if (saga == loaded.first()) Modifier.focusRequester(firstFocus) else Modifier)
-							.onFocusChanged { focused = it.isFocused }
-							.clickable { navigationRepository.navigate(Destinations.saga(saga.saga.id)) },
-						verticalArrangement = Arrangement.spacedBy(8.dp),
-					) {
+	Box(Modifier.fillMaxSize().background(Background)) {
+		// Background of the selected saga, faded in once the selection settles
+		val target = focused.hero?.backdropUrl(api)
+		var backdrop by remember { mutableStateOf(target) }
+		LaunchedEffect(target) {
+			delay(250)
+			backdrop = target
+		}
+		Crossfade(targetState = backdrop, animationSpec = tween(600), label = "backdrop") { url ->
+			if (url != null) AsyncImage(url = url, scaleType = ImageView.ScaleType.CENTER_CROP, modifier = Modifier.fillMaxSize())
+			else Box(Modifier.fillMaxSize())
+		}
+		Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF50B0E14), 0.5f to Color(0x990B0E14), 1f to Color(0x1A0B0E14))))
+		Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x800B0E14), 0.4f to Color.Transparent, 0.68f to Color(0xE60B0E14), 1f to Background)))
+
+		Column(Modifier.fillMaxSize()) {
+			Row(
+				modifier = Modifier.padding(start = 48.dp, top = 28.dp),
+				horizontalArrangement = Arrangement.spacedBy(12.dp),
+				verticalAlignment = Alignment.CenterVertically,
+			) {
+				Text("SAGAS", fontSize = 13.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold, color = NextColor)
+				Text("${loaded.size} dans ta bibliothèque", fontSize = 13.sp, color = Muted)
+			}
+
+			// The selected saga, big
+			Column(
+				modifier = Modifier.padding(start = 48.dp, top = 36.dp).width(520.dp),
+				verticalArrangement = Arrangement.spacedBy(12.dp),
+			) {
+				SagaLogo(focused.hero, focused.saga.name, api, 380, 110)
+				Text(
+					listOf(
+						if (years.isEmpty()) null else if (years.min() == years.max()) "${years.min()}" else "${years.min()} – ${years.max()}",
+						"${focused.saga.titles.size} titres",
+						"${focused.saga.orders.size} ordres de visionnage".takeIf { focused.saga.orders.size > 1 },
+					).filterNotNull().joinToString("  ·  "),
+					fontSize = 14.sp, color = Color(0xFFC4CAD8),
+				)
+
+				// Progress through the saga
+				Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+					Box(Modifier.width(300.dp).height(4.dp).clip(RoundedCornerShape(2.dp)).background(Color(0x553A4258))) {
 						Box(
-							modifier = Modifier
-								.fillMaxWidth()
-								.height(169.dp)
-								.clip(RoundedCornerShape(10.dp))
-								.background(CardColor)
-								.border(if (focused) 3.dp else 0.dp, if (focused) Color.White else Color.Transparent, RoundedCornerShape(10.dp)),
-						) {
-							saga.hero?.backdropUrl(api)?.let {
-								AsyncImage(url = it, scaleType = ImageView.ScaleType.CENTER_CROP, modifier = Modifier.fillMaxSize())
-							}
-							Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE6080A10)))))
-							Box(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
-								SagaLogo(saga.hero, saga.saga.name, api, 160, 46)
-							}
-						}
-						Box(Modifier.fillMaxWidth().height(3.dp).background(Color(0xFF232A3A))) {
-							Box(Modifier.fillMaxWidth(if (total == 0) 0f else watched.toFloat() / total).height(3.dp).background(Color.White))
-						}
-						Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-							Text(
-								next?.let { "Suite : ${it.displayName}" } ?: "Terminée",
-								fontSize = 13.sp, color = Color(0xFFC4CAD8), maxLines = 1, overflow = TextOverflow.Ellipsis,
-								modifier = Modifier.weight(1f),
-							)
-							Text("$watched / $total", fontSize = 13.sp, color = Muted)
-						}
+							Modifier
+								.fillMaxWidth(if (total == 0) 0f else watched.toFloat() / total)
+								.height(4.dp)
+								.background(if (next == null && watched > 0) Watched else NextColor)
+						)
 					}
+					Text("$watched / $total vus", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+				}
+
+				val (status, statusColor) = when {
+					next == null && watched > 0 -> "✓  Saga terminée" to Watched
+					next == null -> "Rien à regarder pour l'instant" to Muted
+					watched == 0 -> "Commencer par ${next.displayName}" to Color.White
+					else -> "Suite : ${next.displayName}" to Color.White
+				}
+				Text(status, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = statusColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+				if (upcoming != null) {
+					Text(
+						"Prochainement : ${upcoming.titles.first()}  ·  ${upcoming.upcoming}",
+						fontSize = 13.sp, color = NextColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
+					)
+				}
+			}
+
+			Box(Modifier.weight(1f))
+
+			// All sagas
+			LazyRow(
+				horizontalArrangement = Arrangement.spacedBy(18.dp),
+				contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 16.dp, bottom = 40.dp),
+			) {
+				itemsIndexed(loaded) { index, saga ->
+					SagaTile(
+						saga = saga,
+						api = api,
+						modifier = if (index == 0) Modifier.focusRequester(firstFocus) else Modifier,
+						onFocused = { focusedId = saga.saga.id },
+						onClick = { navigationRepository.navigate(Destinations.saga(saga.saga.id)) },
+					)
 				}
 			}
 		}
 	}
 
-	LaunchedEffect(sagas) {
-		if (!sagas.isNullOrEmpty()) runCatching { firstFocus.requestFocus() }
+	LaunchedEffect(Unit) {
+		delay(100)
+		runCatching { firstFocus.requestFocus() }
+	}
+}
+
+/** Sagas in progress first, then those not started, finished ones last */
+private fun sortSagas(context: Context, sagas: List<LoadedSaga>) = sagas
+	.filter { it.items.size >= SagaCatalog.MIN_OWNED }
+	.sortedBy { saga ->
+		val order = saga.currentOrder(context)
+		val watched = saga.watchedCount(order)
+		when {
+			saga.next(order) == null && watched > 0 -> 2
+			watched > 0 -> 0
+			else -> 1
+		}
+	}
+
+@Composable
+private fun SagaTile(
+	saga: LoadedSaga,
+	api: ApiClient,
+	modifier: Modifier,
+	onFocused: () -> Unit,
+	onClick: () -> Unit,
+) {
+	val context = LocalContext.current
+	var focused by remember { mutableStateOf(false) }
+	val scale by animateFloatAsState(if (focused) 1.1f else 1f, label = "scale")
+	val order = saga.currentOrder(context)
+	val total = saga.releasedCount(order)
+	val watched = saga.watchedCount(order)
+	val finished = saga.next(order) == null && watched > 0
+	val shape = RoundedCornerShape(10.dp)
+
+	Box(
+		modifier = modifier
+			.width(232.dp)
+			.height(130.dp)
+			.zIndex(if (focused) 1f else 0f)
+			.graphicsLayer {
+				scaleX = scale
+				scaleY = scale
+				transformOrigin = TransformOrigin(0.5f, 1f)
+			}
+			.onFocusChanged {
+				focused = it.isFocused
+				if (it.isFocused) onFocused()
+			}
+			.clickable(onClick = onClick)
+			.clip(shape)
+			.background(CardColor)
+			.border(if (focused) 3.dp else 1.dp, if (focused) Color.White else Color(0x33FFFFFF), shape),
+	) {
+		saga.hero?.backdropUrl(api)?.let {
+			AsyncImage(url = it, scaleType = ImageView.ScaleType.CENTER_CROP, modifier = Modifier.fillMaxSize())
+		}
+		Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x330B0E14), 1f to Color(0xF00B0E14))))
+		Box(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 14.dp)) {
+			SagaLogo(saga.hero, saga.saga.name, api, 150, 42)
+		}
+		if (finished) {
+			Box(
+				Modifier.align(Alignment.TopEnd).padding(8.dp).size(22.dp).clip(RoundedCornerShape(11.dp)).background(Watched),
+				contentAlignment = Alignment.Center,
+			) {
+				Text("✓", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Background)
+			}
+		}
+		// Progress, along the bottom edge
+		Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.dp).background(Color(0x553A4258))) {
+			Box(
+				Modifier
+					.fillMaxWidth(if (total == 0) 0f else watched.toFloat() / total)
+					.height(4.dp)
+					.background(if (finished) Watched else NextColor)
+			)
+		}
 	}
 }
 
