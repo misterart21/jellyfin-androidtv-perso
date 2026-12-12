@@ -331,7 +331,157 @@ object SagaCatalog {
 		),
 	)
 
-	val all = listOf(xMen, starWars, marvel, alien, middleEarth, wizardingWorld, conjuring, fastFurious, monsterverse)
+	private val spiderMan = Saga(
+		id = "spiderman", name = "Spider-Man", heroKey = "nowayhome",
+		titles = listOf(
+			t("raimi1", 2002, "Spider-Man", group = "Trilogie Sam Raimi"),
+			t("raimi2", 2004, "Spider-Man 2", group = "Trilogie Sam Raimi"),
+			t("raimi3", 2007, "Spider-Man 3", group = "Trilogie Sam Raimi"),
+			t("amazing1", 2012, "The Amazing Spider-Man", group = "The Amazing Spider-Man"),
+			t("amazing2", 2014, "The Amazing Spider-Man 2", "The Amazing Spider-Man : Le Destin d'un héros", group = "The Amazing Spider-Man"),
+			t("homecoming", 2017, "Spider-Man: Homecoming", group = "Univers Marvel (MCU)"),
+			t("farfromhome", 2019, "Spider-Man: Far From Home", group = "Univers Marvel (MCU)"),
+			t("nowayhome", 2021, "Spider-Man: No Way Home", group = "Univers Marvel (MCU)"),
+			t("brandnewday", 2026, "Spider-Man: Brand New Day", group = "Univers Marvel (MCU)"),
+			t("venom1", 2018, "Venom", group = "Univers Venom"),
+			t("venom2", 2021, "Venom: Let There Be Carnage", group = "Univers Venom"),
+			t("venom3", 2024, "Venom: The Last Dance", group = "Univers Venom"),
+			t("verse1", 2018, "Spider-Man: Into the Spider-Verse", "Spider-Man : New Generation", group = "Spider-Verse (animation)"),
+			t("verse2", 2023, "Spider-Man: Across the Spider-Verse", group = "Spider-Verse (animation)"),
+			t("verse3", 2027, "Spider-Man: Beyond the Spider-Verse", group = "Spider-Verse (animation)", upcoming = "Juin 2027"),
+		),
+		orders = listOf(
+			SagaOrder("universes", "Par univers", "Un univers après l'autre. Les trois Spider-Man en prises de vues réelles se croisent dans No Way Home.",
+				"raimi1 raimi2 raimi3 amazing1 amazing2 homecoming farfromhome nowayhome brandnewday venom1 venom2 venom3 verse1 verse2 verse3".split(" "), grouped = true),
+			SagaOrder("nowayhome", "Avant No Way Home", "Les trois Spider-Man en prises de vues réelles, pour profiter pleinement de leur rencontre.",
+				"raimi1 raimi2 raimi3 amazing1 amazing2 homecoming farfromhome nowayhome brandnewday".split(" "), grouped = true),
+			release("raimi1 raimi2 raimi3 amazing1 amazing2 homecoming venom1 verse1 farfromhome venom2 nowayhome verse2 venom3 brandnewday verse3"),
+		),
+	)
+
+	private val johnWick = Saga(
+		id = "johnwick", name = "John Wick", heroKey = "jw1",
+		titles = listOf(
+			t("continental", 2023, "The Continental: From the World of John Wick", "The Continental", era = "Années 70"),
+			t("jw1", 2014, "John Wick", era = "Chapitre 1"),
+			t("jw2", 2017, "John Wick: Chapter 2", "John Wick : Chapitre 2", era = "Chapitre 2"),
+			t("jw3", 2019, "John Wick: Chapter 3 - Parabellum", "John Wick : Parabellum", era = "Chapitre 3"),
+			t("ballerina", 2025, "From the World of John Wick: Ballerina", "Ballerina", era = "Entre le 3 et le 4"),
+			t("jw4", 2023, "John Wick: Chapter 4", "John Wick : Chapitre 4", era = "Chapitre 4"),
+		),
+		orders = listOf(
+			release("jw1 jw2 jw3 jw4 continental ballerina"),
+			SagaOrder("story", "Histoire", "L'ordre des événements : Ballerina se passe entre Parabellum et le Chapitre 4.",
+				"continental jw1 jw2 jw3 ballerina jw4".split(" "), showEras = true),
+		),
+	)
+
+	private val hungerGames = Saga(
+		id = "hungergames", name = "Hunger Games", heroKey = "hg1",
+		titles = listOf(
+			t("ballad", 2023, "The Hunger Games: The Ballad of Songbirds & Snakes", "Hunger Games : La Ballade du serpent et de l'oiseau chanteur", era = "10e Hunger Games"),
+			t("sunrise", 2026, "The Hunger Games: Sunrise on the Reaping", "Hunger Games : Lever de soleil sur la moisson", era = "50e Hunger Games"),
+			t("hg1", 2012, "The Hunger Games", "Hunger Games", era = "74e Hunger Games"),
+			t("hg2", 2013, "The Hunger Games: Catching Fire", "Hunger Games : L'Embrasement", era = "75e Hunger Games"),
+			t("hg3", 2014, "The Hunger Games: Mockingjay - Part 1", "Hunger Games : La Révolte, partie 1", era = "La rébellion"),
+			t("hg4", 2015, "The Hunger Games: Mockingjay - Part 2", "Hunger Games : La Révolte, partie 2", era = "La rébellion"),
+		),
+		orders = listOf(
+			release("hg1 hg2 hg3 hg4 ballad sunrise"),
+			SagaOrder("story", "Histoire", "L'ordre des événements : les deux préquelles, 64 et 24 ans avant Katniss.",
+				"ballad sunrise hg1 hg2 hg3 hg4".split(" "), showEras = true),
+		),
+	)
+
+	private val kingsman = Saga(
+		id = "kingsman", name = "Kingsman", heroKey = "kingsman1",
+		titles = listOf(
+			t("kingsfirst", 2021, "The King's Man", "The King's Man : Première Mission", era = "1914"),
+			t("kingsman1", 2015, "Kingsman: The Secret Service", "Kingsman : Services secrets", era = "2014"),
+			t("kingsman2", 2017, "Kingsman: The Golden Circle", "Kingsman : Le Cercle d'or", era = "2015"),
+		),
+		orders = listOf(
+			release("kingsman1 kingsman2 kingsfirst"),
+			SagaOrder("story", "Histoire", "L'ordre des événements : la naissance de l'agence pendant la Première Guerre mondiale.",
+				"kingsfirst kingsman1 kingsman2".split(" "), showEras = true),
+		),
+	)
+
+	private val indianaJones = Saga(
+		id = "indianajones", name = "Indiana Jones", heroKey = "raiders",
+		titles = listOf(
+			t("raiders", 1981, "Raiders of the Lost Ark", "Les Aventuriers de l'arche perdue", "Indiana Jones et les Aventuriers de l'arche perdue", era = "1936"),
+			t("doom", 1984, "Indiana Jones and the Temple of Doom", "Indiana Jones et le Temple maudit", era = "1935"),
+			t("crusade", 1989, "Indiana Jones and the Last Crusade", "Indiana Jones et la Dernière Croisade", era = "1938"),
+			t("crystal", 2008, "Indiana Jones and the Kingdom of the Crystal Skull", "Indiana Jones et le Royaume du crâne de cristal", era = "1957"),
+			t("dial", 2023, "Indiana Jones and the Dial of Destiny", "Indiana Jones et le Cadran de la destinée", era = "1969"),
+		),
+		orders = listOf(
+			release("raiders doom crusade crystal dial"),
+			SagaOrder("story", "Histoire", "L'ordre des événements : Le Temple maudit se passe un an avant Les Aventuriers.",
+				"doom raiders crusade crystal dial".split(" "), showEras = true),
+		),
+	)
+
+	private val transformers = Saga(
+		id = "transformers", name = "Transformers", heroKey = "tf1",
+		titles = listOf(
+			t("tfone", 2024, "Transformers One", era = "Cybertron"),
+			t("bumblebee", 2018, "Bumblebee", era = "1987"),
+			t("beasts", 2023, "Transformers: Rise of the Beasts", "Transformers : Rise of the Beasts", era = "1994"),
+			t("tf1", 2007, "Transformers", era = "2007"),
+			t("tf2", 2009, "Transformers: Revenge of the Fallen", "Transformers 2 : La Revanche", era = "2009"),
+			t("tf3", 2011, "Transformers: Dark of the Moon", "Transformers 3 : La Face cachée de la Lune", era = "2011"),
+			t("tf4", 2014, "Transformers: Age of Extinction", "Transformers : L'Âge de l'extinction", era = "2014"),
+			t("tf5", 2017, "Transformers: The Last Knight", era = "2017"),
+		),
+		orders = listOf(
+			release("tf1 tf2 tf3 tf4 tf5 bumblebee beasts tfone"),
+			SagaOrder("story", "Histoire", "L'ordre des événements : Cybertron, puis l'arrivée des Autobots sur Terre avant les films de Michael Bay.",
+				"tfone bumblebee beasts tf1 tf2 tf3 tf4 tf5".split(" "), showEras = true),
+		),
+	)
+
+	private val shrek = Saga(
+		id = "shrek", name = "Shrek", heroKey = "shrek1",
+		titles = listOf(
+			t("puss1", 2011, "Puss in Boots", "Le Chat Potté", era = "Avant Shrek"),
+			t("shrek1", 2001, "Shrek", era = "Shrek"),
+			t("shrek2", 2004, "Shrek 2", era = "Shrek 2"),
+			t("shrek3", 2007, "Shrek the Third", "Shrek le troisième", era = "Shrek 3"),
+			t("shrek4", 2010, "Shrek Forever After", "Shrek 4 : Il était une fin", era = "Shrek 4"),
+			t("puss2", 2022, "Puss in Boots: The Last Wish", "Le Chat Potté 2 : La Dernière Quête", era = "Après Shrek 4"),
+			t("shrek5", 2027, "Shrek 5", era = "Shrek 5", upcoming = "Juin 2027"),
+		),
+		orders = listOf(
+			release("shrek1 shrek2 shrek3 shrek4 puss1 puss2 shrek5"),
+			SagaOrder("story", "Histoire", "L'ordre des événements : le Chat Potté avant sa rencontre avec Shrek.",
+				"puss1 shrek1 shrek2 shrek3 shrek4 puss2 shrek5".split(" "), showEras = true),
+		),
+	)
+
+	private val despicableMe = Saga(
+		id = "despicableme", name = "Moi, moche et méchant", heroKey = "dm1",
+		titles = listOf(
+			t("minions1", 2015, "Minions", "Les Minions", era = "1968"),
+			t("minions2", 2022, "Minions: The Rise of Gru", "Les Minions 2 : Il était une fois Gru", era = "1976"),
+			t("minions3", 2026, "Minions 3", "Les Minions 3", era = "Jeunesse de Gru"),
+			t("dm1", 2010, "Despicable Me", "Moi, moche et méchant", era = "Gru adulte"),
+			t("dm2", 2013, "Despicable Me 2", "Moi, moche et méchant 2", era = "Gru adulte"),
+			t("dm3", 2017, "Despicable Me 3", "Moi, moche et méchant 3", era = "Gru adulte"),
+			t("dm4", 2024, "Despicable Me 4", "Moi, moche et méchant 4", era = "Gru adulte"),
+		),
+		orders = listOf(
+			release("dm1 dm2 minions1 dm3 minions2 dm4 minions3"),
+			SagaOrder("story", "Histoire", "L'ordre des événements : les Minions racontent la jeunesse de Gru.",
+				"minions1 minions2 minions3 dm1 dm2 dm3 dm4".split(" "), showEras = true),
+		),
+	)
+
+	val all = listOf(
+		xMen, starWars, marvel, alien, middleEarth, wizardingWorld, conjuring, fastFurious, monsterverse,
+		spiderMan, johnWick, hungerGames, kingsman, indianaJones, transformers, shrek, despicableMe,
+	)
 
 	fun byId(id: String) = all.firstOrNull { it.id == id }
 
