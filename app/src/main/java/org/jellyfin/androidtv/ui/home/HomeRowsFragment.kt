@@ -18,6 +18,8 @@ import androidx.lifecycle.flowWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -138,19 +140,26 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 				HomeSectionType.NONE -> Unit
 			}
 
+			// Our own rows, loaded side by side instead of one after the other (each one capped,
+			// so a slow TMDB or server never holds back the whole home screen)
+			val trendingJob = async { withTimeoutOrNull(8.seconds) { TrendingRepository.getTrending(api) } }
+			val tonightJob = async { withTimeoutOrNull(8.seconds) { TonightRepository.getTonight(api) } }
+			val sagasJob = async { withTimeoutOrNull(8.seconds) { SagaRepository.load(api) } }
+			val platformsJob = async { withTimeoutOrNull(8.seconds) { PlatformRepository.getPlatforms(api) } }
+
 			// Trending right now (TMDB): what is in the library first, then what is missing
-			val trending = TrendingRepository.getTrending(api)
-			if (trending.missing.isNotEmpty() && SeerrRepository.isEnabled) rows.add(0, HomeFragmentTrendingMissingRow(trending.missing))
-			if (trending.inLibrary.isNotEmpty()) rows.add(0, HomeFragmentTrendingRow(trending.inLibrary))
+			val trending = trendingJob.await()
+			if (trending != null && trending.missing.isNotEmpty() && SeerrRepository.isEnabled) rows.add(0, HomeFragmentTrendingMissingRow(trending.missing))
+			if (trending != null && trending.inLibrary.isNotEmpty()) rows.add(0, HomeFragmentTrendingRow(trending.inLibrary))
 
 			// "Tonight" suggestions, shown at the very top, then the sagas in progress
-			val tonight = TonightRepository.getTonight(api)
+			val tonight = tonightJob.await()
 			tonight?.let { rows.add(0, HomeFragmentTonightRow(it)) }
-			val sagaNext = SagaPrefs.inProgress(requireContext(), SagaRepository.load(api))
+			val sagaNext = sagasJob.await()?.let { SagaPrefs.inProgress(requireContext(), it) }.orEmpty()
 			if (sagaNext.isNotEmpty()) rows.add(if (tonight != null) 1 else 0, HomeFragmentSagaRow(sagaNext))
 
 			// Streaming platforms, at the bottom
-			val platforms = PlatformRepository.getPlatforms(api)
+			val platforms = platformsJob.await().orEmpty()
 			if (platforms.isNotEmpty()) rows.add(HomeFragmentPlatformsRow(platforms))
 
 			// Add sections to layout
