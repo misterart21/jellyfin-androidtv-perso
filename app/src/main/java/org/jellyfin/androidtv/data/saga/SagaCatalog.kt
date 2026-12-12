@@ -261,11 +261,13 @@ object SagaCatalog {
 			t("fb1", 2016, "Fantastic Beasts and Where to Find Them", "Les Animaux fantastiques", era = "1926"),
 			t("fb2", 2018, "Fantastic Beasts: The Crimes of Grindelwald", "Les Animaux fantastiques : Les Crimes de Grindelwald", era = "1927"),
 			t("fb3", 2022, "Fantastic Beasts: The Secrets of Dumbledore", "Les Animaux fantastiques : Les Secrets de Dumbledore", era = "1932"),
+			// HBO series: a new adaptation of the books, one book per season
+			t("hboseries", 2026, "Harry Potter", "Harry Potter (2026)", era = "Nouvelle adaptation", upcoming = "25 déc. 2026"),
 		),
 		orders = listOf(
-			release("hp1 hp2 hp3 hp4 hp5 hp6 hp7 hp8 fb1 fb2 fb3"),
-			SagaOrder("story", "Histoire", "L'ordre des événements : les Animaux fantastiques, 65 ans avant Harry.",
-				"fb1 fb2 fb3 hp1 hp2 hp3 hp4 hp5 hp6 hp7 hp8".split(" "), showEras = true),
+			release("hp1 hp2 hp3 hp4 hp5 hp6 hp7 hp8 fb1 fb2 fb3 hboseries"),
+			SagaOrder("story", "Histoire", "L'ordre des événements : les Animaux fantastiques, 65 ans avant Harry. La série HBO raconte à nouveau les livres.",
+				"fb1 fb2 fb3 hp1 hp2 hp3 hp4 hp5 hp6 hp7 hp8 hboseries".split(" "), showEras = true),
 		),
 	)
 
