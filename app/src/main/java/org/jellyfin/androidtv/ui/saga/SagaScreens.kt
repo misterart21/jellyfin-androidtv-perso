@@ -5,6 +5,8 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.widget.ImageView
+import androidx.compose.foundation.layout.wrapContentWidth
+import org.jellyfin.androidtv.data.saga.SagaTmdb
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -134,7 +136,7 @@ private fun BaseItemDto.logoUrl(api: ApiClient) = itemImages[ImageType.LOGO]?.ge
 private fun BaseItemDto.posterUrl(api: ApiClient) = itemImages[ImageType.PRIMARY]?.getUrl(api, maxHeight = 400)
 
 @Composable
-private fun SagaLogo(item: BaseItemDto?, name: String, api: ApiClient, width: Int, height: Int) {
+private fun SagaLogo(item: BaseItemDto?, name: String, api: ApiClient, width: Int, height: Int, textSize: Int = 34) {
 	val logo = item?.logoUrl(api)
 	if (logo != null) {
 		AsyncImage(
@@ -143,9 +145,16 @@ private fun SagaLogo(item: BaseItemDto?, name: String, api: ApiClient, width: In
 			modifier = Modifier.size(width.dp, height.dp),
 		)
 	} else {
-		Text(name, fontSize = 34.sp, fontWeight = FontWeight.Bold, color = Color.White)
+		Text(
+			name.uppercase(), fontSize = textSize.sp, lineHeight = (textSize * 1.05f).sp, letterSpacing = (textSize / 12f).sp,
+			fontWeight = FontWeight.Black, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
+			modifier = Modifier.width(width.dp),
+		)
 	}
 }
+
+/** Background of a saga: its collection's, else its main title's */
+private fun LoadedSaga.backdropUrl(api: ApiClient) = collection?.backdropUrl(api) ?: hero?.backdropUrl(api)
 
 // Sagas list
 
@@ -185,7 +194,7 @@ fun SagasScreen() {
 
 	Box(Modifier.fillMaxSize().background(Background)) {
 		// Background of the selected saga, faded in once the selection settles
-		val target = focused.hero?.backdropUrl(api)
+		val target = focused.backdropUrl(api)
 		var backdrop by remember { mutableStateOf(target) }
 		LaunchedEffect(target) {
 			delay(250)
@@ -213,7 +222,7 @@ fun SagasScreen() {
 				modifier = Modifier.padding(start = 48.dp, top = 36.dp).width(520.dp),
 				verticalArrangement = Arrangement.spacedBy(12.dp),
 			) {
-				SagaLogo(focused.hero, focused.saga.name, api, 380, 110)
+				SagaLogo(focused.collection, focused.saga.name, api, 400, 120, textSize = 52)
 				Text(
 					listOf(
 						if (years.isEmpty()) null else if (years.min() == years.max()) "${years.min()}" else "${years.min()} – ${years.max()}",
@@ -326,12 +335,12 @@ private fun SagaTile(
 			.background(CardColor)
 			.border(if (focused) 3.dp else 1.dp, if (focused) Color.White else Color(0x33FFFFFF), shape),
 	) {
-		saga.hero?.backdropUrl(api)?.let {
+		saga.backdropUrl(api)?.let {
 			AsyncImage(url = it, scaleType = ImageView.ScaleType.CENTER_CROP, modifier = Modifier.fillMaxSize())
 		}
 		Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x330B0E14), 1f to Color(0xF00B0E14))))
 		Box(Modifier.align(Alignment.BottomStart).padding(start = 12.dp, end = 12.dp, bottom = 14.dp)) {
-			SagaLogo(saga.hero, saga.saga.name, api, 150, 42)
+			SagaLogo(saga.collection, saga.saga.name, api, 160, 44, textSize = 18)
 		}
 		if (finished) {
 			Box(
@@ -355,10 +364,8 @@ private fun SagaTile(
 
 // One saga: a cinematic timeline
 
-private sealed interface TrackItem {
-	data class Chapter(val name: String, val faded: Boolean) : TrackItem
-	data class Title(val entry: SagaEntry) : TrackItem
-}
+/** A title on the timeline, with the chapter it starts if any */
+private data class TrackItem(val entry: SagaEntry, val chapter: String?, val chapterFaded: Boolean)
 
 private fun BaseItemDto.isWatchedSeries() = userData?.played == true
 
@@ -415,16 +422,22 @@ fun SagaScreen(sagaId: String) {
 	val shownItem = shown?.item
 	val backdropItem = shownItem ?: saga.hero
 
-	// Titles, with a chapter marker each time the group changes
+	// Titles, each chapter named above its first title
 	val track = remember(order.id, saga) {
-		buildList<TrackItem> {
-			var lastGroup: String? = null
-			entries.forEachIndexed { index, entry ->
-				val group = entry.title.group
-				if (order.grouped && group != null && (index == 0 || group != lastGroup)) add(TrackItem.Chapter(group, entry.title.faded))
-				lastGroup = group
-				add(TrackItem.Title(entry))
-			}
+		var lastGroup: String? = null
+		entries.mapIndexed { index, entry ->
+			val group = entry.title.group
+			val starts = order.grouped && group != null && (index == 0 || group != lastGroup)
+			lastGroup = group
+			TrackItem(entry, group.takeIf { starts }, entry.title.faded)
+		}
+	}
+
+	// Posters of the titles missing from the library
+	val missingPosters = remember { mutableStateMapOf<String, String>() }
+	LaunchedEffect(saga.saga.id) {
+		saga.saga.titles.filter { saga.items[it.key] == null }.forEach { title ->
+			SagaTmdb.poster(title)?.let { missingPosters[title.key] = it }
 		}
 	}
 	LaunchedEffect(shown?.title?.key) {
@@ -470,7 +483,7 @@ fun SagaScreen(sagaId: String) {
 
 	val listState = rememberLazyListState()
 	val nextFocus = remember(order.id) { FocusRequester() }
-	val nextIndex = track.indexOfFirst { it is TrackItem.Title && it.entry == (next ?: entries.firstOrNull()) }.coerceAtLeast(0)
+	val nextIndex = track.indexOfFirst { it.entry == (next ?: entries.firstOrNull()) }.coerceAtLeast(0)
 
 	Box(Modifier.fillMaxSize().background(Background)) {
 		// Full screen background of the selected title
@@ -499,25 +512,32 @@ fun SagaScreen(sagaId: String) {
 					"SAGA ${saga.saga.name.uppercase()} · ${saga.watchedCount(order)} / ${saga.releasedCount(order)} VUS",
 					fontSize = 12.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC4CAD8),
 				)
-				Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-					saga.saga.orders.forEach { candidate ->
-						val selected = candidate.id == order.id
-						Button(
-							onClick = {
-								orderId = candidate.id
-								context.saveOrderId(saga.saga.id, candidate.id)
-							},
-							colors = if (selected) ButtonDefaults.colors(containerColor = Color.White, contentColor = Background) else ButtonDefaults.colors(),
-						) {
-							Text(candidate.name, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+				Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+					Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+						saga.saga.orders.forEach { candidate ->
+							val selected = candidate.id == order.id
+							Button(
+								onClick = {
+									orderId = candidate.id
+									context.saveOrderId(saga.saga.id, candidate.id)
+								},
+								colors = if (selected) {
+									ButtonDefaults.colors(containerColor = Color(0x33FFFFFF), contentColor = Color.White)
+								} else {
+									ButtonDefaults.colors(containerColor = Color.Transparent, contentColor = Color(0xFFAEB6C8))
+								},
+							) {
+								Text(candidate.name, fontSize = 13.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal)
+							}
 						}
 					}
+					Text(order.description, fontSize = 12.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(420.dp), textAlign = TextAlign.End)
 				}
 			}
 
 			// Selected title, in large
 			Column(
-				modifier = Modifier.weight(1f).width(470.dp).padding(start = 48.dp),
+				modifier = Modifier.weight(1f).width(500.dp).padding(start = 48.dp, bottom = 8.dp),
 				verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.Bottom),
 			) {
 				val logo = shownItem?.logoUrl(api)
@@ -546,7 +566,7 @@ fun SagaScreen(sagaId: String) {
 						Text(meta, fontSize = 14.sp, color = Color(0xFFC4CAD8))
 					}
 					if (shown.item == null && SeerrRepository.isEnabled && seerrStatus == null) {
-						Text("Appuie sur OK pour le demander sur Seerr", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NextColor)
+						ActionHint("OK", "Demander sur Seerr")
 					}
 					val episode = episodes[shown.title.key]
 					if (shownItem != null && episode != null) {
@@ -557,17 +577,19 @@ fun SagaScreen(sagaId: String) {
 					}
 					if (shownItem != null) {
 						val action = when {
-							shownItem.type == BaseItemKind.SERIES && episode != null -> "OK : lancer ${episode.episodeLabel() ?: "l'épisode"}"
-							(shownItem.userData?.playbackPositionTicks ?: 0L) > 0L -> "OK : reprendre"
-							else -> "OK : lancer"
+							shownItem.type == BaseItemKind.SERIES && episode != null -> "Lancer ${episode.episodeLabel() ?: "l'épisode"}"
+							(shownItem.userData?.playbackPositionTicks ?: 0L) > 0L -> "Reprendre"
+							else -> "Lancer"
 						}
-						Text("$action  ·  appui long : fiche", fontSize = 12.sp, color = Muted)
+						Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+							ActionHint("OK", action)
+							ActionHint("Appui long", "Fiche")
+						}
 					}
 					shownItem?.overview?.let {
 						Text(it, fontSize = 14.sp, lineHeight = 20.sp, color = Color(0xFFD5DAE4), maxLines = 3, overflow = TextOverflow.Ellipsis)
 					}
 				}
-				Text(order.description, fontSize = 12.sp, color = Muted, maxLines = 2)
 			}
 
 			// The timeline
@@ -578,24 +600,22 @@ fun SagaScreen(sagaId: String) {
 				modifier = Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 26.dp),
 			) {
 				itemsIndexed(track) { index, item ->
-					when (item) {
-						is TrackItem.Chapter -> ChapterMarker(item)
-						is TrackItem.Title -> {
-							val entry = item.entry
-							TimelineCard(
-								entry = entry,
-								posterUrl = entry.item?.posterUrl(api),
-								isNext = entry == next,
-								faded = entry.title.faded && order.grouped,
-								lineLit = entry.isWatched,
-								era = entry.title.era?.takeIf { order.showEras } ?: entry.title.upcoming ?: (entry.item?.productionYear ?: entry.title.year).toString(),
-								modifier = if (index == nextIndex) Modifier.focusRequester(nextFocus) else Modifier,
-								onFocused = { focusedEntry = entry },
-								onClick = { if (entry.item != null) play(entry) else requestMissing(entry) },
-								onLongClick = { entry.item?.let { navigationRepository.navigate(Destinations.itemDetails(it.id)) } },
-							)
-						}
-					}
+					val entry = item.entry
+					TimelineCard(
+						entry = entry,
+						chapter = item.chapter,
+						chapterFaded = item.chapterFaded && order.grouped,
+						posterUrl = entry.item?.posterUrl(api),
+						missingPosterUrl = missingPosters[entry.title.key],
+						isNext = entry == next,
+						faded = entry.title.faded && order.grouped,
+						lineLit = entry.isWatched,
+						era = entry.title.era?.takeIf { order.showEras } ?: entry.title.upcoming ?: (entry.item?.productionYear ?: entry.title.year).toString(),
+						modifier = if (index == nextIndex) Modifier.focusRequester(nextFocus) else Modifier,
+						onFocused = { focusedEntry = entry },
+						onClick = { if (entry.item != null) play(entry) else requestMissing(entry) },
+						onLongClick = { entry.item?.let { navigationRepository.navigate(Destinations.itemDetails(it.id)) } },
+					)
 				}
 			}
 		}
@@ -610,23 +630,16 @@ fun SagaScreen(sagaId: String) {
 }
 
 @Composable
-private fun ChapterMarker(chapter: TrackItem.Chapter) {
-	Column(Modifier.width(150.dp).padding(end = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-		Text(
-			chapter.name.uppercase(), fontSize = 13.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold, lineHeight = 17.sp,
-			color = if (chapter.faded) Muted else NextColor, maxLines = 3,
-		)
-		Box(Modifier.width(1.dp).height(96.dp).background(if (chapter.faded) Color(0x335D6578) else Color(0x66FFCF5A)))
-		Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.CenterStart) {
-			Canvas(Modifier.fillMaxWidth().height(2.dp)) {
-				drawLine(
-					Color(0x553A4258), Offset(0f, size.height / 2), Offset(size.width, size.height / 2), size.height,
-					pathEffect = if (chapter.faded) PathEffect.dashPathEffect(floatArrayOf(8f, 6f)) else null,
-				)
-			}
-			Box(Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)).background(if (chapter.faded) Muted else NextColor))
+private fun ActionHint(key: String, label: String) {
+	Row(
+		modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(Color(0x26FFFFFF)).padding(start = 4.dp, end = 10.dp, top = 4.dp, bottom = 4.dp),
+		horizontalArrangement = Arrangement.spacedBy(8.dp),
+		verticalAlignment = Alignment.CenterVertically,
+	) {
+		Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Color(0xE6FFFFFF)).padding(horizontal = 6.dp, vertical = 1.dp)) {
+			Text(key, fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Background)
 		}
-		Text(" ", fontSize = 11.sp)
+		Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Color.White)
 	}
 }
 
@@ -634,7 +647,10 @@ private fun ChapterMarker(chapter: TrackItem.Chapter) {
 @Composable
 private fun TimelineCard(
 	entry: SagaEntry,
+	chapter: String?,
+	chapterFaded: Boolean,
 	posterUrl: String?,
+	missingPosterUrl: String?,
 	isNext: Boolean,
 	faded: Boolean,
 	lineLit: Boolean,
@@ -647,6 +663,7 @@ private fun TimelineCard(
 	var focused by remember { mutableStateOf(false) }
 	val scale by animateFloatAsState(if (focused) 1.14f else 1f, label = "scale")
 	val shape = RoundedCornerShape(8.dp)
+	val missing = entry.item == null
 	val borderColor = when {
 		focused -> Color.White
 		isNext -> NextColor
@@ -662,8 +679,24 @@ private fun TimelineCard(
 				if (it.isFocused) onFocused()
 			}
 			.combinedClickable(onClick = onClick, onLongClick = onLongClick),
-		verticalArrangement = Arrangement.spacedBy(8.dp),
 	) {
+		// Chapter name, above the first title of each chapter (may overflow to the right)
+		Box(Modifier.fillMaxWidth().height(30.dp).padding(start = 8.dp), contentAlignment = Alignment.TopStart) {
+			if (chapter != null) {
+				Row(
+					modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true),
+					horizontalArrangement = Arrangement.spacedBy(8.dp),
+					verticalAlignment = Alignment.CenterVertically,
+				) {
+					Box(Modifier.size(width = 3.dp, height = 12.dp).background(if (chapterFaded) Muted else NextColor))
+					Text(
+						chapter.uppercase(), fontSize = 11.sp, letterSpacing = 2.sp, fontWeight = FontWeight.Bold, maxLines = 1,
+						color = if (chapterFaded) Muted else NextColor,
+					)
+				}
+			}
+		}
+
 		Box(
 			modifier = Modifier
 				.padding(horizontal = 8.dp)
@@ -679,33 +712,27 @@ private fun TimelineCard(
 				.border(if (borderColor == Color.Transparent) 1.dp else 3.dp, if (borderColor == Color.Transparent) Color(0x22FFFFFF) else borderColor, shape),
 			contentAlignment = Alignment.Center,
 		) {
-			if (posterUrl != null) {
-				AsyncImage(url = posterUrl, scaleType = ImageView.ScaleType.CENTER_CROP, modifier = Modifier.fillMaxSize())
+			val image = posterUrl ?: missingPosterUrl
+			if (image != null) {
+				AsyncImage(url = image, scaleType = ImageView.ScaleType.CENTER_CROP, modifier = Modifier.fillMaxSize())
 			} else {
-				Text(entry.displayName, fontSize = 11.sp, color = Muted, modifier = Modifier.padding(8.dp))
+				Text(entry.displayName, fontSize = 11.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp))
 			}
 
-			if (entry.isWatched) {
-				Box(
-					Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xE60B0E14)),
-					contentAlignment = Alignment.Center,
-				) { Text("✓", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = Watched) }
-			}
-			if (entry.item == null) {
-				Box(
-					Modifier.align(Alignment.TopEnd).padding(6.dp).size(20.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xE60B0E14)),
-					contentAlignment = Alignment.Center,
-				) { Text("+", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = NextColor) }
-			}
-			if (isNext) {
-				Box(Modifier.align(Alignment.TopStart).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(NextColor).padding(horizontal = 6.dp, vertical = 2.dp)) {
-					Text("SUITE", fontSize = 9.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold, color = Background)
-				}
+			if (missing) {
+				// Not in the library: dimmed, with what it is
+				Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x800B0E14), 0.55f to Color(0x990B0E14), 1f to Color(0xF20B0E14))))
+				Text(
+					if (entry.title.upcoming != null) "BIENTÔT" else "MANQUANT",
+					fontSize = 9.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold,
+					color = if (entry.title.upcoming != null) NextColor else Color(0xFFC4CAD8),
+					modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+				)
 			}
 		}
 
-		// Timeline segment: lit once watched
-		Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.Center) {
+		// Timeline: one continuous line, lit once watched
+		Box(Modifier.fillMaxWidth().padding(top = 8.dp).height(24.dp), contentAlignment = Alignment.Center) {
 			val lineColor = if (lineLit) Color(0xCCFFFFFF) else Color(0x553A4258)
 			Canvas(Modifier.fillMaxSize()) {
 				val y = size.height / 2
@@ -721,25 +748,44 @@ private fun TimelineCard(
 						pathEffect = if (faded) PathEffect.dashPathEffect(floatArrayOf(8f, 6f)) else null,
 					)
 				}
+				// Start of a chapter
+				if (chapter != null) {
+					drawLine(if (chapterFaded) Muted else NextColor, Offset(1f, y - 7.dp.toPx()), Offset(1f, y + 7.dp.toPx()), 2.dp.toPx())
+				}
+			}
+			val dotSize = when {
+				isNext || focused -> 14.dp
+				entry.isWatched -> 14.dp
+				else -> 9.dp
 			}
 			Box(
 				Modifier
-					.size(if (isNext || focused) 14.dp else 9.dp)
+					.size(dotSize)
 					.clip(RoundedCornerShape(7.dp))
 					.background(
 						when {
 							isNext -> NextColor
-							entry.isWatched -> Color.White
-							entry.item == null -> Color(0xFF3A4258)
+							entry.isWatched -> Watched
+							missing -> Color(0xFF3A4258)
 							else -> Color(0xFF8D95A9)
 						}
 					),
-			)
+				contentAlignment = Alignment.Center,
+			) {
+				if (entry.isWatched && !isNext) Text("✓", fontSize = 9.sp, fontWeight = FontWeight.Black, color = Background)
+			}
 		}
 		Text(
-			era, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
-			color = if (focused || isNext) Color.White else Muted,
-			modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
+			if (isNext) "SUITE" else era,
+			fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+			fontWeight = if (isNext) FontWeight.Bold else FontWeight.Normal,
+			letterSpacing = if (isNext) 1.5.sp else 0.sp,
+			color = when {
+				isNext -> NextColor
+				focused -> Color.White
+				else -> Muted
+			},
+			modifier = Modifier.fillMaxWidth().padding(top = 6.dp), textAlign = TextAlign.Center,
 		)
 	}
 }

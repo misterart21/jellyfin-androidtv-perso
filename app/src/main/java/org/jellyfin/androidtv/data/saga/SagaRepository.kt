@@ -19,7 +19,12 @@ data class SagaEntry(val title: SagaTitle, val item: BaseItemDto?) {
 }
 
 /** A saga with the library items found for it, keyed by [SagaTitle.key]. */
-data class LoadedSaga(val saga: Saga, val items: Map<String, BaseItemDto>) {
+data class LoadedSaga(
+	val saga: Saga,
+	val items: Map<String, BaseItemDto>,
+	/** The matching collection of the library, for its logo and background */
+	val collection: BaseItemDto? = null,
+) {
 	fun entries(order: SagaOrder) = order.keys.mapNotNull { key -> saga.title(key)?.let { SagaEntry(it, items[key]) } }
 
 	/** First title of [order] that is in the library and not watched yet */
@@ -67,6 +72,14 @@ object SagaRepository {
 				}
 			}
 
+			val collections = runCatching {
+				api.itemsApi.getItems(
+					includeItemTypes = setOf(BaseItemKind.BOX_SET),
+					recursive = true,
+					enableTotalRecordCount = false,
+				).content.items
+			}.getOrDefault(emptyList())
+
 			SagaCatalog.all.map { saga ->
 				val items = saga.titles.mapNotNull { title ->
 					val match = title.titles.map(::normalize).distinct()
@@ -74,10 +87,26 @@ object SagaRepository {
 						.firstOrNull { item -> (item.productionYear ?: title.year) in (title.year - 1)..(title.year + 1) }
 					match?.let { title.key to it }
 				}.toMap()
-				LoadedSaga(saga, items)
+				val keys = COLLECTION_KEYS[saga.id].orEmpty()
+				val collection = keys.firstNotNullOfOrNull { key ->
+					collections.firstOrNull { normalize(it.name.orEmpty()).contains(key) }
+				}
+				LoadedSaga(saga, items, collection)
 			}
 		}.onFailure { Timber.w(it, "Unable to load sagas") }.getOrDefault(emptyList())
 	}
+
+	/** Words that name each saga's collection in the library, most specific first */
+	private val COLLECTION_KEYS = mapOf(
+		"xmen" to listOf("xmen"),
+		"starwars" to listOf("starwars"),
+		"alien" to listOf("alien"),
+		"middleearth" to listOf("seigneurdesanneaux", "lordoftherings", "terredumilieu", "middleearth"),
+		"wizardingworld" to listOf("harrypotter", "wizardingworld", "mondedessorciers"),
+		"conjuring" to listOf("conjuring"),
+		"fastfurious" to listOf("fastfurious", "fastandfurious", "fastandthefurious"),
+		"monsterverse" to listOf("monsterverse", "godzillakong", "godzilla"),
+	)
 
 	/** "X-Men : Le Commencement" → "xmenlecommencement" */
 	fun normalize(value: String) = Normalizer.normalize(value, Normalizer.Form.NFD)
