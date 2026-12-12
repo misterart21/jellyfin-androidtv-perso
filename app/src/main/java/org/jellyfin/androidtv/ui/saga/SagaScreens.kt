@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.foundation.layout.wrapContentWidth
 import org.jellyfin.androidtv.data.saga.SagaTmdb
 import androidx.compose.animation.Crossfade
@@ -275,6 +276,8 @@ fun SagasScreen() {
 			val rowState = rememberLazyListState(initialFirstVisibleItemIndex = (restoreIndex - 1).coerceAtLeast(0))
 			LazyRow(
 				state = rowState,
+				// When focus enters the row (Android gives it on return), it lands on the saga left
+				modifier = Modifier.focusRestorer(firstFocus),
 				horizontalArrangement = Arrangement.spacedBy(18.dp),
 				contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 16.dp, bottom = 40.dp),
 			) {
@@ -641,7 +644,7 @@ fun SagaScreen(sagaId: String) {
 				state = listState,
 				contentPadding = PaddingValues(start = 48.dp, end = 120.dp),
 				verticalAlignment = Alignment.Bottom,
-				modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 18.dp),
+				modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 18.dp).focusRestorer(nextFocus),
 			) {
 				itemsIndexed(track) { index, item ->
 					val entry = item.entry
