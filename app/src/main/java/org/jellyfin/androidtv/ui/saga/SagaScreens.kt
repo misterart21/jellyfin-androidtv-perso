@@ -172,6 +172,7 @@ fun SagasScreen() {
 	val context = LocalContext.current
 	var sagas by remember { mutableStateOf(SagaRepository.cached?.let { sortSagas(context, it) }) }
 	var focusedId by remember { mutableStateOf(lastSagaId) }
+	var tileFocused by remember { mutableStateOf(false) }
 	val firstFocus = remember { FocusRequester() }
 
 	LaunchedEffect(Unit) {
@@ -282,7 +283,10 @@ fun SagasScreen() {
 						saga = saga,
 						api = api,
 						modifier = if (index == restoreIndex) Modifier.focusRequester(firstFocus) else Modifier,
-						onFocused = { focusedId = saga.saga.id },
+						onFocused = {
+							focusedId = saga.saga.id
+							tileFocused = true
+						},
 						onClick = {
 							lastSagaId = saga.saga.id
 							navigationRepository.navigate(Destinations.saga(saga.saga.id))
@@ -293,9 +297,13 @@ fun SagasScreen() {
 		}
 	}
 
+	// Back from a saga the screen is not ready at once: retry until a tile has the focus
 	LaunchedEffect(Unit) {
-		delay(100)
-		runCatching { firstFocus.requestFocus() }
+		repeat(20) {
+			delay(100)
+			if (tileFocused) return@LaunchedEffect
+			runCatching { firstFocus.requestFocus() }
+		}
 	}
 }
 
@@ -656,11 +664,14 @@ fun SagaScreen(sagaId: String) {
 		}
 	}
 
-	// Open on what to watch next
-	LaunchedEffect(order.id, saga) {
+	// Open on what to watch next (only when the order changes: a refresh must not move the focus)
+	LaunchedEffect(order.id) {
 		listState.scrollToItem((nextIndex - 1).coerceAtLeast(0))
-		delay(150)
-		runCatching { nextFocus.requestFocus() }
+		repeat(20) {
+			delay(100)
+			if (focusedEntry != null) return@LaunchedEffect
+			runCatching { nextFocus.requestFocus() }
+		}
 	}
 }
 
@@ -696,7 +707,7 @@ private fun TimelineCard(
 	onLongClick: () -> Unit,
 ) {
 	var focused by remember { mutableStateOf(false) }
-	val scale by animateFloatAsState(if (focused) 1.14f else 1f, label = "scale")
+	val scale by animateFloatAsState(if (focused) 1.08f else 1f, label = "scale")
 	val shape = RoundedCornerShape(8.dp)
 	val missing = entry.item == null
 	val watched = entry.isWatched
@@ -718,7 +729,7 @@ private fun TimelineCard(
 			.combinedClickable(onClick = onClick, onLongClick = onLongClick),
 	) {
 		// Chapter name, above the first title of each chapter (may overflow to the right)
-		Box(Modifier.fillMaxWidth().height(24.dp).padding(start = 8.dp), contentAlignment = Alignment.TopStart) {
+		Box(Modifier.fillMaxWidth().height(28.dp).padding(start = 8.dp), contentAlignment = Alignment.TopStart) {
 			if (chapter != null) {
 				Row(
 					modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true).width((chapterSpan * 112 - 24).dp),
