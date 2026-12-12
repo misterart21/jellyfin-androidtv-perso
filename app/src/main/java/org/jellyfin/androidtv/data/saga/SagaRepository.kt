@@ -111,13 +111,8 @@ object SagaRepository {
 		"fastfurious" to listOf("fastfurious", "fastandfurious", "fastandthefurious"),
 		"monsterverse" to listOf("monsterverse", "godzillakong", "godzilla"),
 		"spiderman" to listOf("spidermansaga", "spiderman"),
-		"johnwick" to listOf("johnwick"),
 		"hungergames" to listOf("hungergames"),
-		"kingsman" to listOf("kingsman"),
-		"indianajones" to listOf("indianajones"),
 		"transformers" to listOf("transformers"),
-		"shrek" to listOf("shrek"),
-		"despicableme" to listOf("moimocheetmechant", "despicableme"),
 	)
 
 	/** "X-Men : Le Commencement" → "xmenlecommencement" */

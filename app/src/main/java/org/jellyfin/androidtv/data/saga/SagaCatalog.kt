@@ -359,23 +359,6 @@ object SagaCatalog {
 		),
 	)
 
-	private val johnWick = Saga(
-		id = "johnwick", name = "John Wick", heroKey = "jw1",
-		titles = listOf(
-			t("continental", 2023, "The Continental: From the World of John Wick", "The Continental", era = "Années 70"),
-			t("jw1", 2014, "John Wick", era = "Chapitre 1"),
-			t("jw2", 2017, "John Wick: Chapter 2", "John Wick : Chapitre 2", era = "Chapitre 2"),
-			t("jw3", 2019, "John Wick: Chapter 3 - Parabellum", "John Wick : Parabellum", era = "Chapitre 3"),
-			t("ballerina", 2025, "From the World of John Wick: Ballerina", "Ballerina", era = "Entre le 3 et le 4"),
-			t("jw4", 2023, "John Wick: Chapter 4", "John Wick : Chapitre 4", era = "Chapitre 4"),
-		),
-		orders = listOf(
-			release("jw1 jw2 jw3 jw4 continental ballerina"),
-			SagaOrder("story", "Histoire", "L'ordre des événements : Ballerina se passe entre Parabellum et le Chapitre 4.",
-				"continental jw1 jw2 jw3 ballerina jw4".split(" "), showEras = true),
-		),
-	)
-
 	private val hungerGames = Saga(
 		id = "hungergames", name = "Hunger Games", heroKey = "hg1",
 		titles = listOf(
@@ -390,36 +373,6 @@ object SagaCatalog {
 			release("hg1 hg2 hg3 hg4 ballad sunrise"),
 			SagaOrder("story", "Histoire", "L'ordre des événements : les deux préquelles, 64 et 24 ans avant Katniss.",
 				"ballad sunrise hg1 hg2 hg3 hg4".split(" "), showEras = true),
-		),
-	)
-
-	private val kingsman = Saga(
-		id = "kingsman", name = "Kingsman", heroKey = "kingsman1",
-		titles = listOf(
-			t("kingsfirst", 2021, "The King's Man", "The King's Man : Première Mission", era = "1914"),
-			t("kingsman1", 2015, "Kingsman: The Secret Service", "Kingsman : Services secrets", era = "2014"),
-			t("kingsman2", 2017, "Kingsman: The Golden Circle", "Kingsman : Le Cercle d'or", era = "2015"),
-		),
-		orders = listOf(
-			release("kingsman1 kingsman2 kingsfirst"),
-			SagaOrder("story", "Histoire", "L'ordre des événements : la naissance de l'agence pendant la Première Guerre mondiale.",
-				"kingsfirst kingsman1 kingsman2".split(" "), showEras = true),
-		),
-	)
-
-	private val indianaJones = Saga(
-		id = "indianajones", name = "Indiana Jones", heroKey = "raiders",
-		titles = listOf(
-			t("raiders", 1981, "Raiders of the Lost Ark", "Les Aventuriers de l'arche perdue", "Indiana Jones et les Aventuriers de l'arche perdue", era = "1936"),
-			t("doom", 1984, "Indiana Jones and the Temple of Doom", "Indiana Jones et le Temple maudit", era = "1935"),
-			t("crusade", 1989, "Indiana Jones and the Last Crusade", "Indiana Jones et la Dernière Croisade", era = "1938"),
-			t("crystal", 2008, "Indiana Jones and the Kingdom of the Crystal Skull", "Indiana Jones et le Royaume du crâne de cristal", era = "1957"),
-			t("dial", 2023, "Indiana Jones and the Dial of Destiny", "Indiana Jones et le Cadran de la destinée", era = "1969"),
-		),
-		orders = listOf(
-			release("raiders doom crusade crystal dial"),
-			SagaOrder("story", "Histoire", "L'ordre des événements : Le Temple maudit se passe un an avant Les Aventuriers.",
-				"doom raiders crusade crystal dial".split(" "), showEras = true),
 		),
 	)
 
@@ -442,45 +395,9 @@ object SagaCatalog {
 		),
 	)
 
-	private val shrek = Saga(
-		id = "shrek", name = "Shrek", heroKey = "shrek1",
-		titles = listOf(
-			t("puss1", 2011, "Puss in Boots", "Le Chat Potté", era = "Avant Shrek"),
-			t("shrek1", 2001, "Shrek", era = "Shrek"),
-			t("shrek2", 2004, "Shrek 2", era = "Shrek 2"),
-			t("shrek3", 2007, "Shrek the Third", "Shrek le troisième", era = "Shrek 3"),
-			t("shrek4", 2010, "Shrek Forever After", "Shrek 4 : Il était une fin", era = "Shrek 4"),
-			t("puss2", 2022, "Puss in Boots: The Last Wish", "Le Chat Potté 2 : La Dernière Quête", era = "Après Shrek 4"),
-			t("shrek5", 2027, "Shrek 5", era = "Shrek 5", upcoming = "Juin 2027"),
-		),
-		orders = listOf(
-			release("shrek1 shrek2 shrek3 shrek4 puss1 puss2 shrek5"),
-			SagaOrder("story", "Histoire", "L'ordre des événements : le Chat Potté avant sa rencontre avec Shrek.",
-				"puss1 shrek1 shrek2 shrek3 shrek4 puss2 shrek5".split(" "), showEras = true),
-		),
-	)
-
-	private val despicableMe = Saga(
-		id = "despicableme", name = "Moi, moche et méchant", heroKey = "dm1",
-		titles = listOf(
-			t("minions1", 2015, "Minions", "Les Minions", era = "1968"),
-			t("minions2", 2022, "Minions: The Rise of Gru", "Les Minions 2 : Il était une fois Gru", era = "1976"),
-			t("minions3", 2026, "Minions 3", "Les Minions 3", era = "Jeunesse de Gru"),
-			t("dm1", 2010, "Despicable Me", "Moi, moche et méchant", era = "Gru adulte"),
-			t("dm2", 2013, "Despicable Me 2", "Moi, moche et méchant 2", era = "Gru adulte"),
-			t("dm3", 2017, "Despicable Me 3", "Moi, moche et méchant 3", era = "Gru adulte"),
-			t("dm4", 2024, "Despicable Me 4", "Moi, moche et méchant 4", era = "Gru adulte"),
-		),
-		orders = listOf(
-			release("dm1 dm2 minions1 dm3 minions2 dm4 minions3"),
-			SagaOrder("story", "Histoire", "L'ordre des événements : les Minions racontent la jeunesse de Gru.",
-				"minions1 minions2 minions3 dm1 dm2 dm3 dm4".split(" "), showEras = true),
-		),
-	)
-
 	val all = listOf(
 		xMen, starWars, marvel, alien, middleEarth, wizardingWorld, conjuring, fastFurious, monsterverse,
-		spiderMan, johnWick, hungerGames, kingsman, indianaJones, transformers, shrek, despicableMe,
+		spiderMan, hungerGames, transformers,
 	)
 
 	fun byId(id: String) = all.firstOrNull { it.id == id }
