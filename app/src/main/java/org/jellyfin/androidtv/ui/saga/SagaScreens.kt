@@ -5,6 +5,8 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.foundation.layout.wrapContentWidth
 import org.jellyfin.androidtv.data.saga.SagaTmdb
@@ -149,14 +151,29 @@ private fun SagaLogo(item: BaseItemDto?, name: String, api: ApiClient, width: In
 	}
 }
 
+/** Left and right at the ends of a row do nothing, instead of jumping to another part of the screen */
+private fun Modifier.stayInRow() = focusProperties {
+	onExit = {
+		if (requestedFocusDirection == FocusDirection.Left || requestedFocusDirection == FocusDirection.Right) cancelFocusChange()
+	}
+}
+
 /** An image from the server or TMDB: cropped to fill, or fitted to the left for logos */
 @Composable
-private fun Picture(url: String, modifier: Modifier, fit: Boolean = false) {
+private fun Picture(url: String, modifier: Modifier, fit: Boolean = false, fallback: String? = null) {
+	var failed by remember(url) { mutableStateOf(false) }
+	if (failed && fallback != null) {
+		Box(modifier, contentAlignment = Alignment.Center) {
+			Text(fallback, fontSize = 11.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp))
+		}
+		return
+	}
 	coil3.compose.AsyncImage(
 		model = url,
 		contentDescription = null,
 		contentScale = if (fit) ContentScale.Fit else ContentScale.Crop,
 		alignment = if (fit) Alignment.CenterStart else Alignment.Center,
+		onError = { failed = true },
 		modifier = modifier,
 	)
 }
@@ -277,7 +294,7 @@ fun SagasScreen() {
 			LazyRow(
 				state = rowState,
 				// When focus enters the row (Android gives it on return), it lands on the saga left
-				modifier = Modifier.focusRestorer(firstFocus),
+				modifier = Modifier.stayInRow().focusRestorer(firstFocus),
 				horizontalArrangement = Arrangement.spacedBy(18.dp),
 				contentPadding = PaddingValues(start = 48.dp, end = 48.dp, top = 16.dp, bottom = 40.dp),
 			) {
@@ -644,7 +661,7 @@ fun SagaScreen(sagaId: String) {
 				state = listState,
 				contentPadding = PaddingValues(start = 48.dp, end = 120.dp),
 				verticalAlignment = Alignment.Bottom,
-				modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 18.dp).focusRestorer(nextFocus),
+				modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 18.dp).stayInRow().focusRestorer(nextFocus),
 			) {
 				itemsIndexed(track) { index, item ->
 					val entry = item.entry
@@ -763,7 +780,7 @@ private fun TimelineCard(
 			val image = posterUrl ?: missingPosterUrl
 			Box(Modifier.fillMaxSize().graphicsLayer { alpha = if (focused) 1f else if (faded) 0.4f else if (watched) 0.6f else 1f }) {
 				if (image != null) {
-					Picture(image, Modifier.fillMaxSize())
+					Picture(image, Modifier.fillMaxSize(), fallback = entry.displayName)
 				} else {
 					Text(entry.displayName, fontSize = 11.sp, color = Muted, textAlign = TextAlign.Center, modifier = Modifier.align(Alignment.Center).padding(8.dp))
 				}

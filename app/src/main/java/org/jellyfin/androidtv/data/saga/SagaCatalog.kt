@@ -71,8 +71,8 @@ object SagaCatalog {
 	const val MIN_OWNED = 3
 
 	private const val BEFORE_SPLIT = "Avant la bifurcation"
-	private const val ORIGINAL_LINE = "Ligne temporelle d'origine · effacée"
-	private const val NEW_LINE = "Ligne temporelle réécrite"
+	private const val ORIGINAL_LINE = "Ligne effacée"
+	private const val NEW_LINE = "Ligne réécrite"
 
 	private val xMen = Saga(
 		id = "xmen", name = "X-Men", heroKey = "xmen",

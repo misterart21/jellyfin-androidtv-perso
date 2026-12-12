@@ -7,6 +7,7 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.jellyfin.sdk.api.client.extensions.tvShowsApi
 import org.jellyfin.sdk.model.api.BaseItemDto
+import org.jellyfin.sdk.model.api.ImageType
 import org.jellyfin.sdk.model.api.BaseItemKind
 import org.jellyfin.sdk.model.api.ItemFields
 import timber.log.Timber
@@ -84,7 +85,10 @@ object SagaRepository {
 				val items = saga.titles.mapNotNull { title ->
 					val match = title.titles.map(::normalize).distinct()
 						.flatMap { byTitle[it].orEmpty() }
-						.firstOrNull { item -> (item.productionYear ?: title.year) in (title.year - 1)..(title.year + 1) }
+						.filter { item -> (item.productionYear ?: title.year) in (title.year - 1)..(title.year + 1) }
+						// Duplicates (other versions): prefer the one with a poster, then the one watched
+						.sortedWith(compareByDescending<BaseItemDto> { it.imageTags?.containsKey(ImageType.PRIMARY) == true }.thenByDescending { it.userData?.played == true })
+						.firstOrNull()
 					match?.let { title.key to it }
 				}.toMap()
 				val keys = COLLECTION_KEYS[saga.id].orEmpty()
