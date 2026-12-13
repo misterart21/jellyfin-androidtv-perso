@@ -3,6 +3,8 @@ package org.jellyfin.androidtv.ui.itemhandling;
 import static org.koin.java.KoinJavaComponent.inject;
 
 import android.content.Context;
+import android.os.Looper;
+import android.os.Handler;
 
 import androidx.annotation.Nullable;
 import androidx.leanback.widget.ArrayObjectAdapter;
@@ -680,6 +682,15 @@ public class ItemRowAdapter extends MutableObjectAdapter<Object> {
     }
 
     private void loadStaticItems() {
+        // A refresh can come from a background thread (e.g. after marking an item watched):
+        // the adapter may only be changed on the main thread, or the app crashes
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            new Handler(Looper.getMainLooper()).post(this::loadStaticItems);
+            return;
+        }
+
+        // Reloading must replace the items, not add them a second time
+        clear();
         if (mItems != null) {
             for (org.jellyfin.sdk.model.api.BaseItemDto item : mItems) {
                 add(new BaseItemDtoBaseRowItem(item));
