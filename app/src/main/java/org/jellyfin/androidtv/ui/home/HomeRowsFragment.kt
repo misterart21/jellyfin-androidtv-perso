@@ -72,6 +72,7 @@ import org.jellyfin.sdk.api.client.ApiClient
 import org.jellyfin.sdk.api.sockets.subscribe
 import org.jellyfin.sdk.model.api.LibraryChangedMessage
 import org.jellyfin.sdk.model.api.UserDataChangedMessage
+import org.jellyfin.sdk.api.client.extensions.itemsApi
 import org.koin.android.ext.android.inject
 import timber.log.Timber
 import kotlin.time.Duration.Companion.seconds
@@ -264,10 +265,31 @@ class HomeRowsFragment : RowsSupportFragment(), AudioEventListener, View.OnKeyLi
 
 			repeat(adapter.size()) { i ->
 				val rowAdapter = (adapter[i] as? ListRow)?.adapter as? ItemRowAdapter
-				if (force) rowAdapter?.Retrieve()
+				if (rowAdapter != null && rowAdapter.hidePlayed) {
+					// Tonight, Sagas: films marked watched leave the row
+					if (removePlayed(rowAdapter)) rowAdapter.Retrieve()
+				} else if (force) rowAdapter?.Retrieve()
 				else rowAdapter?.ReRetrieveIfNeeded()
 			}
 		}
+	}
+
+	/** Removes the watched items from a fixed list row; true when something was removed */
+	private suspend fun removePlayed(rowAdapter: ItemRowAdapter): Boolean {
+		val items = rowAdapter.staticItems.orEmpty()
+		if (items.isEmpty()) return false
+		val played = runCatching {
+			api.itemsApi.getItems(ids = items.map { it.id }, enableUserData = true).content.items
+				.filter { it.userData?.played == true }
+				.map { it.id }
+				.toSet()
+		}.getOrElse {
+			Timber.w(it, "Unable to check watched items")
+			emptySet()
+		}
+		if (played.isEmpty()) return false
+		rowAdapter.staticItems = items.filterNot { it.id in played }
+		return true
 	}
 
 	private fun refreshCurrentItem() {

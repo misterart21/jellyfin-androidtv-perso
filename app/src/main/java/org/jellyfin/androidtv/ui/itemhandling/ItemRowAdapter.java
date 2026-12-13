@@ -246,6 +246,26 @@ public class ItemRowAdapter extends MutableObjectAdapter<Object> {
         this.queryType = queryType;
     }
 
+    // Rows from a fixed list (Tonight, Sagas): drop the items once watched
+    private boolean hidePlayed = false;
+
+    public boolean getHidePlayed() {
+        return hidePlayed;
+    }
+
+    public void setHidePlayed(boolean hidePlayed) {
+        this.hidePlayed = hidePlayed;
+    }
+
+    @Nullable
+    public List<BaseItemDto> getStaticItems() {
+        return mItems;
+    }
+
+    public void setStaticItems(List<BaseItemDto> items) {
+        mItems = items;
+    }
+
     public ItemRowAdapter(Context context, List<BaseItemDto> items, Presenter presenter, MutableObjectAdapter<Row> parent, boolean staticItems) { // last param is just for sig
         super(presenter);
         this.context = context;
@@ -691,7 +711,7 @@ public class ItemRowAdapter extends MutableObjectAdapter<Object> {
 
         // Reloading must replace the items, not add them a second time
         clear();
-        if (mItems != null) {
+        if (mItems != null && !mItems.isEmpty()) {
             for (org.jellyfin.sdk.model.api.BaseItemDto item : mItems) {
                 add(new BaseItemDtoBaseRowItem(item));
             }

@@ -17,6 +17,7 @@ class HomeFragmentTonightRow(
 ) : HomeFragmentRow {
 	override fun addToRowsAdapter(context: Context, cardPresenter: CardPresenter, rowsAdapter: MutableObjectAdapter<Row>) {
 		val rowAdapter = ItemRowAdapter(context, selection.items, cardPresenter, rowsAdapter, true)
+		rowAdapter.hidePlayed = true
 		rowAdapter.Retrieve()
 		val row = ListRow(HeaderItem(context.getString(selection.titleRes)), rowAdapter)
 		rowAdapter.setRow(row)

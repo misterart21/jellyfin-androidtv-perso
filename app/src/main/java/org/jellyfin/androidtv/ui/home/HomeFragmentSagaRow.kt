@@ -20,6 +20,7 @@ class HomeFragmentSagaRow(
 		if (items.isEmpty()) return
 
 		val rowAdapter = ItemRowAdapter(context, items, cardPresenter, rowsAdapter, true)
+		rowAdapter.hidePlayed = true
 		rowAdapter.Retrieve()
 		val row = ListRow(HeaderItem(context.getString(R.string.lbl_continue_sagas)), rowAdapter)
 		rowAdapter.setRow(row)
