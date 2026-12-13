@@ -889,10 +889,13 @@ private fun SagaTextureLayer(texture: SagaTexture, modifier: Modifier) {
 
 		// Alien: the scan lines of an old terminal
 		SagaTexture.SCANLINES -> Canvas(modifier) {
-			val step = 3.dp.toPx()
+			// Amber phosphor glow, with dark and lit lines so they show on dark and bright areas alike
+			drawRect(Color(0x14FFB547))
+			val step = 4.dp.toPx()
 			var y = 0f
 			while (y < size.height) {
-				drawLine(Color(0x17000000), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+				drawLine(Color(0x38000000), Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx())
+				drawLine(Color(0x12FFC870), Offset(0f, y + step / 2), Offset(size.width, y + step / 2), 1.dp.toPx())
 				y += step
 			}
 		}
@@ -928,8 +931,10 @@ private fun SagaTextureLayer(texture: SagaTexture, modifier: Modifier) {
 			Canvas(modifier) {
 				drawRect(
 					Brush.radialGradient(
-						0f to Color(0xFFFF9A3C).copy(alpha = 0.12f * flicker), 1f to Color.Transparent,
-						center = Offset(size.width * 0.22f, size.height * 0.3f), radius = size.maxDimension * 0.55f,
+						0f to Color(0xFFFF9A3C).copy(alpha = 0.30f * flicker),
+						0.45f to Color(0xFFFF7A1A).copy(alpha = 0.12f * flicker),
+						1f to Color.Transparent,
+						center = Offset(size.width * 0.18f, size.height * 0.35f), radius = size.maxDimension * 0.6f,
 					)
 				)
 			}
