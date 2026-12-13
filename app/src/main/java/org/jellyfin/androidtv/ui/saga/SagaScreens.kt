@@ -60,9 +60,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -890,12 +888,12 @@ private fun SagaTextureLayer(texture: SagaTexture, modifier: Modifier) {
 		// Alien: the scan lines of an old terminal
 		SagaTexture.SCANLINES -> Canvas(modifier) {
 			// Amber phosphor glow, with dark and lit lines so they show on dark and bright areas alike
-			drawRect(Color(0x14FFB547))
+			drawRect(Color(0x0AFFB547))
 			val step = 4.dp.toPx()
 			var y = 0f
 			while (y < size.height) {
-				drawLine(Color(0x38000000), Offset(0f, y), Offset(size.width, y), 1.5.dp.toPx())
-				drawLine(Color(0x12FFC870), Offset(0f, y + step / 2), Offset(size.width, y + step / 2), 1.dp.toPx())
+				drawLine(Color(0x1F000000), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+				drawLine(Color(0x09FFC870), Offset(0f, y + step / 2), Offset(size.width, y + step / 2), 1.dp.toPx())
 				y += step
 			}
 		}
@@ -922,21 +920,35 @@ private fun SagaTextureLayer(texture: SagaTexture, modifier: Modifier) {
 			}
 		}
 
-		// Middle-earth, Wizarding World: a warm, slowly flickering candle light
-		SagaTexture.CANDLE -> {
-			val flicker by rememberInfiniteTransition(label = "candle").animateFloat(
-				initialValue = 0.75f, targetValue = 1f,
-				animationSpec = infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "flicker",
+		// Middle-earth: a warm grade over the whole picture, like an old map
+		SagaTexture.WARM -> Canvas(modifier) {
+			drawRect(Color(0x10FFA040))
+			drawRect(
+				Brush.radialGradient(
+					0.65f to Color.Transparent, 1f to Color(0x66140800),
+					center = Offset(size.width / 2, size.height / 2), radius = size.maxDimension * 0.7f,
+				)
+			)
+		}
+
+		// Wizarding World: golden dust rising slowly, like magic in the air
+		SagaTexture.DUST -> {
+			val motes = remember {
+				val random = Random(21)
+				List(70) { floatArrayOf(random.nextFloat(), random.nextFloat(), 0.08f + random.nextFloat() * 0.3f, random.nextFloat()) }
+			}
+			val rise by rememberInfiniteTransition(label = "dust").animateFloat(
+				initialValue = 0f, targetValue = 1f,
+				animationSpec = infiniteRepeatable(tween(90_000, easing = LinearEasing)), label = "rise",
 			)
 			Canvas(modifier) {
-				drawRect(
-					Brush.radialGradient(
-						0f to Color(0xFFFF9A3C).copy(alpha = 0.30f * flicker),
-						0.45f to Color(0xFFFF7A1A).copy(alpha = 0.12f * flicker),
-						1f to Color.Transparent,
-						center = Offset(size.width * 0.18f, size.height * 0.35f), radius = size.maxDimension * 0.6f,
-					)
-				)
+				motes.forEach { (x, y, alpha, speed) ->
+					val py = ((y - rise * (0.4f + speed)) % 1f + 1f) % 1f
+					// Gentle sideways sway
+					val px = x * size.width + kotlin.math.sin((py + x) * 12f) * 6.dp.toPx()
+					val radius = (0.8f + speed * 1.2f).dp.toPx()
+					drawCircle(Color(0xFFFFD27A).copy(alpha = alpha), radius, Offset(px, py * size.height))
+				}
 			}
 		}
 	}

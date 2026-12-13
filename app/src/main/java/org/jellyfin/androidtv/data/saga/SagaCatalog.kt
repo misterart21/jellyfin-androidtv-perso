@@ -35,7 +35,7 @@ data class SagaOrder(
 )
 
 /** Discreet background treatments, one per saga at most */
-enum class SagaTexture { NONE, STARS, SCANLINES, GRAIN, CANDLE }
+enum class SagaTexture { NONE, STARS, SCANLINES, GRAIN, WARM, DUST }
 
 data class Saga(
 	val id: String,
@@ -235,7 +235,7 @@ object SagaCatalog {
 	)
 
 	private val middleEarth = Saga(
-		id = "middleearth", name = "La Terre du Milieu", heroKey = "fellowship", accent = 0xFFDDB671, texture = SagaTexture.CANDLE,
+		id = "middleearth", name = "La Terre du Milieu", heroKey = "fellowship", accent = 0xFFDDB671, texture = SagaTexture.WARM,
 		titles = listOf(
 			t("fellowship", 2001, "The Lord of the Rings: The Fellowship of the Ring", "Le Seigneur des anneaux : La Communauté de l'anneau", era = "Troisième Âge"),
 			t("towers", 2002, "The Lord of the Rings: The Two Towers", "Le Seigneur des anneaux : Les Deux Tours", era = "Troisième Âge"),
@@ -255,7 +255,7 @@ object SagaCatalog {
 	)
 
 	private val wizardingWorld = Saga(
-		id = "wizardingworld", name = "Le Monde des sorciers", heroKey = "hp1", accent = 0xFFE5525F, texture = SagaTexture.CANDLE,
+		id = "wizardingworld", name = "Le Monde des sorciers", heroKey = "hp1", accent = 0xFFE5525F, texture = SagaTexture.DUST,
 		titles = listOf(
 			t("hp1", 2001, "Harry Potter and the Philosopher's Stone", "Harry Potter and the Sorcerer's Stone", "Harry Potter à l'école des sorciers", era = "1991"),
 			t("hp2", 2002, "Harry Potter and the Chamber of Secrets", "Harry Potter et la Chambre des secrets", era = "1992"),
