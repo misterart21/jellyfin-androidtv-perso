@@ -34,6 +34,9 @@ data class SagaOrder(
 	val chapters: Map<String, String> = emptyMap(),
 )
 
+/** Discreet background treatments, one per saga at most */
+enum class SagaTexture { NONE, STARS, SCANLINES, GRAIN, CANDLE }
+
 data class Saga(
 	val id: String,
 	val name: String,
@@ -41,6 +44,10 @@ data class Saga(
 	val heroKey: String,
 	val titles: List<SagaTitle>,
 	val orders: List<SagaOrder>,
+	/** Colour of the saga: next title, chapters, progress (ARGB) */
+	val accent: Long = 0xFFFFCF5A,
+	/** Discreet background texture of the saga */
+	val texture: SagaTexture = SagaTexture.NONE,
 ) {
 	fun title(key: String) = titles.firstOrNull { it.key == key }
 }
@@ -75,7 +82,7 @@ object SagaCatalog {
 	private const val NEW_LINE = "Ligne réécrite"
 
 	private val xMen = Saga(
-		id = "xmen", name = "X-Men", heroKey = "xmen",
+		id = "xmen", name = "X-Men", heroKey = "xmen", accent = 0xFFFFC72C, texture = SagaTexture.NONE,
 		titles = listOf(
 			t("xmen", 2000, "X-Men", era = "Années 2000", group = ORIGINAL_LINE, faded = true),
 			t("x2", 2003, "X2", "X2: X-Men United", "X-Men 2", era = "Années 2000", group = ORIGINAL_LINE, faded = true),
@@ -106,7 +113,7 @@ object SagaCatalog {
 	)
 
 	private val starWars = Saga(
-		id = "starwars", name = "Star Wars", heroKey = "ep4",
+		id = "starwars", name = "Star Wars", heroKey = "ep4", accent = 0xFFFFE81F, texture = SagaTexture.STARS,
 		titles = listOf(
 			t("acolyte", 2024, "The Acolyte", era = "132 av. BY", group = "Haute République"),
 			t("ep1", 1999, "Star Wars: Episode I - The Phantom Menace", "Star Wars, épisode I : La Menace fantôme", era = "32 av. BY", group = "Chute de la République"),
@@ -147,7 +154,7 @@ object SagaCatalog {
 	)
 
 	private val marvel = Saga(
-		id = "marvel", name = "Marvel", heroKey = "avengers",
+		id = "marvel", name = "Marvel", heroKey = "avengers", accent = 0xFFEC4A50, texture = SagaTexture.NONE,
 		titles = listOf(
 			t("ironman", 2008, "Iron Man", era = "2010", group = "2010 – 2012"),
 			t("hulk", 2008, "The Incredible Hulk", "L'Incroyable Hulk", era = "2011", group = "2010 – 2012"),
@@ -209,7 +216,7 @@ object SagaCatalog {
 	)
 
 	private val alien = Saga(
-		id = "alien", name = "Alien", heroKey = "alien",
+		id = "alien", name = "Alien", heroKey = "alien", accent = 0xFFFFB547, texture = SagaTexture.SCANLINES,
 		titles = listOf(
 			t("alien", 1979, "Alien", "Alien, le huitième passager", era = "2122"),
 			t("aliens", 1986, "Aliens", "Aliens, le retour", era = "2179"),
@@ -228,7 +235,7 @@ object SagaCatalog {
 	)
 
 	private val middleEarth = Saga(
-		id = "middleearth", name = "La Terre du Milieu", heroKey = "fellowship",
+		id = "middleearth", name = "La Terre du Milieu", heroKey = "fellowship", accent = 0xFFDDB671, texture = SagaTexture.CANDLE,
 		titles = listOf(
 			t("fellowship", 2001, "The Lord of the Rings: The Fellowship of the Ring", "Le Seigneur des anneaux : La Communauté de l'anneau", era = "Troisième Âge"),
 			t("towers", 2002, "The Lord of the Rings: The Two Towers", "Le Seigneur des anneaux : Les Deux Tours", era = "Troisième Âge"),
@@ -248,7 +255,7 @@ object SagaCatalog {
 	)
 
 	private val wizardingWorld = Saga(
-		id = "wizardingworld", name = "Le Monde des sorciers", heroKey = "hp1",
+		id = "wizardingworld", name = "Le Monde des sorciers", heroKey = "hp1", accent = 0xFFE5525F, texture = SagaTexture.CANDLE,
 		titles = listOf(
 			t("hp1", 2001, "Harry Potter and the Philosopher's Stone", "Harry Potter and the Sorcerer's Stone", "Harry Potter à l'école des sorciers", era = "1991"),
 			t("hp2", 2002, "Harry Potter and the Chamber of Secrets", "Harry Potter et la Chambre des secrets", era = "1992"),
@@ -272,7 +279,7 @@ object SagaCatalog {
 	)
 
 	private val conjuring = Saga(
-		id = "conjuring", name = "Conjuring", heroKey = "conjuring",
+		id = "conjuring", name = "Conjuring", heroKey = "conjuring", accent = 0xFFE9E3D3, texture = SagaTexture.GRAIN,
 		titles = listOf(
 			t("conjuring", 2013, "The Conjuring", "Conjuring : Les Dossiers Warren", era = "1971"),
 			t("annabelle", 2014, "Annabelle", era = "1967"),
@@ -293,7 +300,7 @@ object SagaCatalog {
 	)
 
 	private val fastFurious = Saga(
-		id = "fastfurious", name = "Fast & Furious", heroKey = "fast1",
+		id = "fastfurious", name = "Fast & Furious", heroKey = "fast1", accent = 0xFFFF7F1F, texture = SagaTexture.NONE,
 		titles = listOf(
 			t("fast1", 2001, "The Fast and the Furious", "Fast and Furious"),
 			t("fast2", 2003, "2 Fast 2 Furious"),
@@ -316,7 +323,7 @@ object SagaCatalog {
 	)
 
 	private val monsterverse = Saga(
-		id = "monsterverse", name = "Monsterverse", heroKey = "godzilla",
+		id = "monsterverse", name = "Monsterverse", heroKey = "godzilla", accent = 0xFF41D9FF, texture = SagaTexture.NONE,
 		titles = listOf(
 			t("godzilla", 2014, "Godzilla", era = "2014"),
 			t("skullisland", 2017, "Kong: Skull Island", era = "1973"),
@@ -334,7 +341,7 @@ object SagaCatalog {
 	)
 
 	private val spiderMan = Saga(
-		id = "spiderman", name = "Spider-Man", heroKey = "nowayhome",
+		id = "spiderman", name = "Spider-Man", heroKey = "nowayhome", accent = 0xFFFF5C5C, texture = SagaTexture.NONE,
 		titles = listOf(
 			t("raimi1", 2002, "Spider-Man", group = "Trilogie Sam Raimi"),
 			t("raimi2", 2004, "Spider-Man 2", group = "Trilogie Sam Raimi"),
@@ -362,7 +369,7 @@ object SagaCatalog {
 	)
 
 	private val hungerGames = Saga(
-		id = "hungergames", name = "Hunger Games", heroKey = "hg1",
+		id = "hungergames", name = "Hunger Games", heroKey = "hg1", accent = 0xFFFF9A2E, texture = SagaTexture.NONE,
 		titles = listOf(
 			t("ballad", 2023, "The Hunger Games: The Ballad of Songbirds & Snakes", "Hunger Games : La Ballade du serpent et de l'oiseau chanteur", era = "10e Hunger Games"),
 			t("sunrise", 2026, "The Hunger Games: Sunrise on the Reaping", "Hunger Games : Lever de soleil sur la moisson", era = "50e Hunger Games"),
@@ -379,7 +386,7 @@ object SagaCatalog {
 	)
 
 	private val transformers = Saga(
-		id = "transformers", name = "Transformers", heroKey = "tf1",
+		id = "transformers", name = "Transformers", heroKey = "tf1", accent = 0xFF5AA8FF, texture = SagaTexture.NONE,
 		titles = listOf(
 			t("tfone", 2024, "Transformers One", era = "Cybertron"),
 			t("bumblebee", 2018, "Bumblebee", era = "1987"),

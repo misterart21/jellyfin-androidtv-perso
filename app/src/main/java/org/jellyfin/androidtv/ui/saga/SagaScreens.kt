@@ -59,6 +59,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Size
+import org.jellyfin.androidtv.data.saga.SagaTexture
+import kotlin.random.Random
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -101,7 +114,10 @@ private val Background = Color(0xFF0B0E14)
 private val Muted = Color(0xFF9AA3B8)
 private val CardColor = Color(0xFF222838)
 private val Watched = Color(0xFF5FE0A0)
-private val NextColor = Color(0xFFFFCF5A)
+/** Colour of the saga on screen, provided by its fragment */
+private val LocalAccent = staticCompositionLocalOf { Color(0xFFFFCF5A) }
+private val NextColor: Color
+	@Composable @ReadOnlyComposable get() = LocalAccent.current
 
 
 // Fragments
@@ -118,7 +134,11 @@ class SagaFragment : Fragment() {
 	}
 
 	override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, savedInstanceState: Bundle?) = content {
-		JellyfinTheme { SagaScreen(requireArguments().getString(ARG_SAGA_ID).orEmpty()) }
+		val sagaId = requireArguments().getString(ARG_SAGA_ID).orEmpty()
+		val accent = Color(SagaCatalog.byId(sagaId)?.accent ?: 0xFFFFCF5A)
+		JellyfinTheme {
+			CompositionLocalProvider(LocalAccent provides accent) { SagaScreen(sagaId) }
+		}
 	}
 }
 
@@ -217,6 +237,7 @@ fun SagasScreen() {
 	val next = focused.next(order)
 	val years = focused.saga.titles.map { it.year }
 	val upcoming = focused.saga.titles.filter { it.upcoming != null }.minByOrNull { it.year }
+	val accent by animateColorAsState(Color(focused.saga.accent), tween(500), label = "accent")
 
 	Box(Modifier.fillMaxSize().background(Background)) {
 		// Background of the selected saga, faded in once the selection settles
@@ -232,6 +253,7 @@ fun SagasScreen() {
 		}
 		Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF50B0E14), 0.5f to Color(0x990B0E14), 1f to Color(0x1A0B0E14))))
 		Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x800B0E14), 0.4f to Color.Transparent, 0.68f to Color(0xE60B0E14), 1f to Background)))
+		SagaTextureLayer(focused.saga.texture, Modifier.fillMaxSize())
 
 		Column(Modifier.fillMaxSize()) {
 			Row(
@@ -239,7 +261,7 @@ fun SagasScreen() {
 				horizontalArrangement = Arrangement.spacedBy(12.dp),
 				verticalAlignment = Alignment.CenterVertically,
 			) {
-				Text("SAGAS", fontSize = 13.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold, color = NextColor)
+				Text("SAGAS", fontSize = 13.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold, color = accent)
 				Text("${loaded.size} dans ta bibliothèque", fontSize = 13.sp, color = Muted)
 			}
 
@@ -265,7 +287,7 @@ fun SagasScreen() {
 							Modifier
 								.fillMaxWidth(if (total == 0) 0f else watched.toFloat() / total)
 								.height(4.dp)
-								.background(if (next == null && watched > 0) Watched else NextColor)
+								.background(if (next == null && watched > 0) Watched else accent)
 						)
 					}
 					Text("$watched / $total vus", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
@@ -281,7 +303,7 @@ fun SagasScreen() {
 				if (upcoming != null) {
 					Text(
 						"Prochainement : ${upcoming.titles.first()}  ·  ${upcoming.upcoming}",
-						fontSize = 13.sp, color = NextColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
+						fontSize = 13.sp, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
 					)
 				}
 			}
@@ -401,7 +423,7 @@ private fun SagaTile(
 				Modifier
 					.fillMaxWidth(if (total == 0) 0f else watched.toFloat() / total)
 					.height(4.dp)
-					.background(if (finished) Watched else NextColor)
+					.background(if (finished) Watched else Color(saga.saga.accent))
 			)
 		}
 	}
@@ -420,6 +442,7 @@ private fun formatRuntime(ticks: Long?): String? {
 	return if (minutes >= 60) "${minutes / 60} h ${"%02d".format(minutes % 60)}" else "$minutes min"
 }
 
+@Composable
 private fun SagaEntry.statusLabel(isNext: Boolean) = when {
 	item == null && title.upcoming != null -> "Prochainement · ${title.upcoming}" to Color(0xFFC4CAD8)
 	item == null -> "Pas dans ta bibliothèque" to Muted
@@ -564,6 +587,7 @@ fun SagaScreen(sagaId: String) {
 		}
 		Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF50B0E14), 0.45f to Color(0x990B0E14), 1f to Color(0x1A0B0E14))))
 		Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x660B0E14), 0.45f to Color.Transparent, 0.72f to Color(0xE60B0E14), 1f to Background)))
+		SagaTextureLayer(saga.saga.texture, Modifier.fillMaxSize())
 
 		Column(Modifier.fillMaxSize()) {
 			// Saga name and viewing orders
@@ -835,5 +859,80 @@ private fun TimelineCard(
 			color = if (focused || isNext) Color.White else Muted,
 			modifier = Modifier.fillMaxWidth().padding(top = 4.dp), textAlign = TextAlign.Center,
 		)
+	}
+}
+
+/** Discreet background texture of a saga, drawn over its background image */
+@Composable
+private fun SagaTextureLayer(texture: SagaTexture, modifier: Modifier) {
+	when (texture) {
+		SagaTexture.NONE -> Unit
+
+		// Star Wars: a star field drifting very slowly
+		SagaTexture.STARS -> {
+			val stars = remember {
+				val random = Random(7)
+				List(110) { Triple(random.nextFloat(), random.nextFloat(), 0.08f + random.nextFloat() * 0.27f) }
+			}
+			val drift by rememberInfiniteTransition(label = "stars").animateFloat(
+				initialValue = 0f, targetValue = 1f,
+				animationSpec = infiniteRepeatable(tween(180_000, easing = LinearEasing)), label = "drift",
+			)
+			Canvas(modifier) {
+				stars.forEachIndexed { index, (x, y, alpha) ->
+					val px = ((x + drift * (0.5f + alpha)) % 1f) * size.width
+					val radius = if (index % 11 == 0) 1.3.dp.toPx() else 0.8.dp.toPx()
+					drawCircle(Color.White.copy(alpha = alpha), radius, Offset(px, y * size.height))
+				}
+			}
+		}
+
+		// Alien: the scan lines of an old terminal
+		SagaTexture.SCANLINES -> Canvas(modifier) {
+			val step = 3.dp.toPx()
+			var y = 0f
+			while (y < size.height) {
+				drawLine(Color(0x17000000), Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+				y += step
+			}
+		}
+
+		// Conjuring: film grain and a darker vignette
+		SagaTexture.GRAIN -> {
+			val grain = remember {
+				val random = Random(13)
+				List(2200) { Triple(random.nextFloat(), random.nextFloat(), random.nextBoolean()) }
+			}
+			Canvas(modifier) {
+				grain.forEach { (x, y, light) ->
+					drawRect(
+						if (light) Color(0x0DFFFFFF) else Color(0x14000000),
+						Offset(x * size.width, y * size.height), Size(1.5.dp.toPx(), 1.5.dp.toPx()),
+					)
+				}
+				drawRect(
+					Brush.radialGradient(
+						0.6f to Color.Transparent, 1f to Color(0x8C000000),
+						center = Offset(size.width / 2, size.height / 2), radius = size.maxDimension * 0.7f,
+					)
+				)
+			}
+		}
+
+		// Middle-earth, Wizarding World: a warm, slowly flickering candle light
+		SagaTexture.CANDLE -> {
+			val flicker by rememberInfiniteTransition(label = "candle").animateFloat(
+				initialValue = 0.75f, targetValue = 1f,
+				animationSpec = infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "flicker",
+			)
+			Canvas(modifier) {
+				drawRect(
+					Brush.radialGradient(
+						0f to Color(0xFFFF9A3C).copy(alpha = 0.12f * flicker), 1f to Color.Transparent,
+						center = Offset(size.width * 0.22f, size.height * 0.3f), radius = size.maxDimension * 0.55f,
+					)
+				)
+			}
+		}
 	}
 }
