@@ -34,7 +34,19 @@ data class LoadedSaga(
 	fun watchedCount(order: SagaOrder) = entries(order).count { it.isWatched }
 
 	/** Titles that count in progress: released ones and those already in the library */
-	fun releasedCount(order: SagaOrder) = entries(order).count { it.item != null || it.title.upcoming == null }
+	fun releasedCount(order: SagaOrder) = entries(order).count { it.item != null || !it.title.isAnnounced() }
+
+	/** Time left to watch in this order: films not finished, and the number of series not finished */
+	fun remaining(order: SagaOrder): Pair<Long, Int> {
+		var ticks = 0L
+		var series = 0
+		entries(order).filter { it.item != null && !it.isWatched }.forEach { entry ->
+			val item = entry.item!!
+			if (item.type == BaseItemKind.SERIES) series++
+			else ticks += ((item.runTimeTicks ?: 0L) - (item.userData?.playbackPositionTicks ?: 0L)).coerceAtLeast(0L)
+		}
+		return ticks to series
+	}
 
 	val hero get() = items[saga.heroKey] ?: items.values.firstOrNull()
 }

@@ -69,6 +69,9 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Size
 import org.jellyfin.androidtv.data.saga.SagaTexture
+import org.jellyfin.androidtv.data.saga.countdown
+import org.jellyfin.androidtv.data.saga.isAnnounced
+import org.jellyfin.androidtv.data.saga.release
 import kotlin.random.Random
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -234,7 +237,8 @@ fun SagasScreen() {
 	val watched = focused.watchedCount(order)
 	val next = focused.next(order)
 	val years = focused.saga.titles.map { it.year }
-	val upcoming = focused.saga.titles.filter { it.upcoming != null }.minByOrNull { it.year }
+	val upcoming = focused.saga.titles.filter { it.isAnnounced() }.minByOrNull { it.release?.date ?: java.time.LocalDate.MAX }
+	val remaining = remainingLabel(focused.remaining(order))
 	val accent by animateColorAsState(Color(focused.saga.accent), tween(500), label = "accent")
 
 	Box(Modifier.fillMaxSize().background(Background)) {
@@ -289,6 +293,7 @@ fun SagasScreen() {
 						)
 					}
 					Text("$watched / $total vus", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color.White)
+					if (remaining != null) Text(remaining, fontSize = 14.sp, color = Color(0xFFC4CAD8))
 				}
 
 				val (status, statusColor) = when {
@@ -300,7 +305,7 @@ fun SagasScreen() {
 				Text(status, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = statusColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
 				if (upcoming != null) {
 					Text(
-						"Prochainement : ${upcoming.titles.first()}  ·  ${upcoming.upcoming}",
+						"Prochainement : ${upcoming.titles.first()}  ·  ${upcoming.countdown() ?: upcoming.upcoming}",
 						fontSize = 13.sp, color = accent, maxLines = 1, overflow = TextOverflow.Ellipsis,
 					)
 				}
@@ -442,7 +447,7 @@ private fun formatRuntime(ticks: Long?): String? {
 
 @Composable
 private fun SagaEntry.statusLabel(isNext: Boolean) = when {
-	item == null && title.upcoming != null -> "Prochainement · ${title.upcoming}" to Color(0xFFC4CAD8)
+	item == null && title.isAnnounced() -> "${title.countdown() ?: "Prochainement"} · ${title.upcoming}" to Color(0xFFC4CAD8)
 	item == null -> "Pas dans ta bibliothèque" to Muted
 	isWatched -> "Vu" to Watched
 	isNext -> "Suite de la saga" to NextColor
@@ -502,7 +507,7 @@ fun SagaScreen(sagaId: String) {
 			lastGroup = group
 			// The date is only written when it changes, like the scale of a real timeline
 			val time = when {
-				entry.title.upcoming != null -> entry.title.upcoming
+				entry.title.isAnnounced() -> entry.title.upcoming
 				order.showEras -> entry.title.era
 				else -> (entry.item?.productionYear ?: entry.title.year).toString()
 			}
@@ -595,7 +600,11 @@ fun SagaScreen(sagaId: String) {
 				verticalAlignment = Alignment.CenterVertically,
 			) {
 				Text(
-					"SAGA ${saga.saga.name.uppercase()} · ${saga.watchedCount(order)} / ${saga.releasedCount(order)} VUS",
+					listOfNotNull(
+						"SAGA ${saga.saga.name.uppercase()}",
+						"${saga.watchedCount(order)} / ${saga.releasedCount(order)} VUS",
+						remainingLabel(saga.remaining(order))?.uppercase(),
+					).joinToString(" · "),
 					fontSize = 12.sp, letterSpacing = 3.sp, fontWeight = FontWeight.Bold, color = Color(0xFFC4CAD8),
 				)
 				Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -812,9 +821,9 @@ private fun TimelineCard(
 				// Not in the library: dimmed, with what it is
 				Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x800B0E14), 0.55f to Color(0x990B0E14), 1f to Color(0xF20B0E14))))
 				Text(
-					if (entry.title.upcoming != null) "BIENTÔT" else "MANQUANT",
+					entry.title.countdown()?.uppercase() ?: "MANQUANT",
 					fontSize = 9.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.Bold,
-					color = if (entry.title.upcoming != null) NextColor else Color(0xFFC4CAD8),
+					color = if (entry.title.isAnnounced()) NextColor else Color(0xFFC4CAD8),
 					modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
 				)
 			} else if (watched) {
@@ -952,4 +961,22 @@ private fun SagaTextureLayer(texture: SagaTexture, modifier: Modifier) {
 			}
 		}
 	}
+}
+
+/** "Encore 14 h 32", with the series not finished, or null when nothing is left */
+private fun remainingLabel(remaining: Pair<Long, Int>): String? {
+	val (ticks, series) = remaining
+	val minutes = ticks / 600_000_000L
+	val time = when {
+		minutes <= 0L -> null
+		minutes < 60L -> "$minutes min"
+		else -> "${minutes / 60} h ${(minutes % 60).toString().padStart(2, '0')}"
+	}
+	val seriesText = when (series) {
+		0 -> null
+		1 -> "1 série"
+		else -> "$series séries"
+	}
+	if (time == null && seriesText == null) return null
+	return "Encore " + listOfNotNull(time, seriesText).joinToString(" + ")
 }

@@ -1,5 +1,9 @@
 package org.jellyfin.androidtv.data.saga
 
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+
 import kotlin.math.abs
 
 /**
@@ -21,6 +25,51 @@ data class SagaTitle(
 	/** The timeline splits in two after this title (drawn as a fork) */
 	val splits: Boolean = false,
 )
+
+private val FRENCH_MONTHS = mapOf(
+	"janv" to 1, "janvier" to 1, "fevr" to 2, "fev" to 2, "fevrier" to 2, "mars" to 3, "avr" to 4, "avril" to 4,
+	"mai" to 5, "juin" to 6, "juil" to 7, "juillet" to 7, "aout" to 8, "sept" to 9, "septembre" to 9,
+	"oct" to 10, "octobre" to 10, "nov" to 11, "novembre" to 11, "dec" to 12, "decembre" to 12,
+)
+
+/** Announced release: an exact day ("18 déc. 2026") or only a month ("Mai 2027") */
+data class SagaRelease(val date: LocalDate, val exactDay: Boolean)
+
+/** Release parsed from the upcoming label, null when there is none */
+val SagaTitle.release: SagaRelease?
+	get() {
+		val label = upcoming ?: return null
+		val match = Regex("""(?:(\d{1,2})\s+)?([\p{L}]+)\.?\s+(\d{4})""").find(label) ?: return null
+		val (day, monthName, year) = match.destructured
+		val normalized = java.text.Normalizer.normalize(monthName.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
+		val month = FRENCH_MONTHS[normalized] ?: return null
+		return if (day.isNotEmpty()) SagaRelease(LocalDate.of(year.toInt(), month, day.toInt()), true)
+		else SagaRelease(LocalDate.of(year.toInt(), month, 1), false)
+	}
+
+/** Announced and not out yet (a title out since stays in the saga as a normal one) */
+fun SagaTitle.isAnnounced(today: LocalDate = LocalDate.now()): Boolean {
+	if (upcoming == null) return false
+	val release = release ?: return true
+	return if (release.exactDay) today.isBefore(release.date) else today.isBefore(release.date.plusMonths(1))
+}
+
+/** "Demain", "Dans 5 jours", "Dans 3 mois"… or null once out */
+fun SagaTitle.countdown(today: LocalDate = LocalDate.now()): String? {
+	if (!isAnnounced(today)) return null
+	val release = release ?: return null
+	if (release.exactDay) {
+		val days = ChronoUnit.DAYS.between(today, release.date)
+		return when {
+			days <= 0L -> "Aujourd'hui"
+			days == 1L -> "Demain"
+			days <= 45L -> "Dans $days jours"
+			else -> "Dans ${ChronoUnit.MONTHS.between(today, release.date).coerceAtLeast(1)} mois"
+		}
+	}
+	val months = ChronoUnit.MONTHS.between(YearMonth.from(today), YearMonth.from(release.date))
+	return if (months <= 0L) "Ce mois-ci" else "Dans $months mois"
+}
 
 data class SagaOrder(
 	val id: String,
